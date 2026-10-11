@@ -26,7 +26,14 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "submission"
 DIST = ROOT / "dist"
 
-MODEL = "gemma-4-31b-it-qat-w4a16-ct"
+# Allowed base models (31B at launch; 12B/E4B/E2B added 2026-10-11, discussion 748287).
+# Every agent in a submission must use the same one.
+MODELS = {
+    "gemma-4-31b-it-qat-w4a16-ct",
+    "gemma-4-12b-it-qat-w4a16-ct",
+    "gemma-4-e4b-it-qat-w4a16-ct",
+    "gemma-4-e2b-it-qat-w4a16-ct",
+}
 ROOT_CONFIGS = {"agent.yaml", "agent.yml", "root_agent.yaml", "root_agent.yml"}
 KNOWN_TOOLS = {
     "run_command", "submit_patch", "get_status", "read_file", "edit_file", "write_file",
@@ -203,9 +210,11 @@ def check_agent(path: Path, seen: set, summary: dict) -> None:
     if doc.get("agent_class", "LlmAgent") == "LlmAgent":
         model = doc.get("model")
         if model is None:
-            errors.append(f"{rel(path)}: missing model (must be {MODEL})")
-        elif str(model).split("/")[-1] != MODEL:
-            errors.append(f"{rel(path)}: model {model!r}; every agent must use {MODEL!r}")
+            errors.append(f"{rel(path)}: missing model")
+        elif str(model).split("/")[-1] not in MODELS:
+            errors.append(f"{rel(path)}: model {model!r} is not allowed ({', '.join(sorted(MODELS))})")
+        else:
+            summary.setdefault("models", set()).add(str(model).split("/")[-1])
 
     adapter = doc.get("adapter")
     if adapter is not None:
@@ -343,10 +352,14 @@ def main() -> None:
     for p in files:  # standalone agent configs are validated by the harness too
         if p.suffix in (".yaml", ".yml") and p.parent.name == "sub_agents":
             check_agent(p, seen, summary)
+    if len(summary.get("models", ())) > 1:
+        errors.append(f"agents use different models {sorted(summary['models'])}; all must use the same one")
     budget = check_budget(summary.get("gen", {}))
     git = git_state()
 
     print(budget)
+    if summary.get("models"):
+        print("model: " + ", ".join(sorted(summary["models"])))
     if summary.get("tools"):
         print("tools: " + ", ".join(sorted(summary["tools"])))
     for w in dict.fromkeys(warnings):  # dedupe: shared files are checked once per agent

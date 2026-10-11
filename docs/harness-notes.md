@@ -32,7 +32,7 @@ Only the first three are downloaded to the Mac. Everything else is used on Kaggl
 - Allowed file types: `.yaml .yml .md .txt .py .json .safetensors`. Anything else (including `.sh`, `.bin`) is rejected.
 - Total unpacked size under 3 GiB. No symlinks.
 - `!include <path>` embeds a file. The path is relative to the file containing it; `.md`/`.txt` load as text, `.yaml` is parsed. Absolute paths and paths escaping the submission are blocked.
-- Every agent must use `model: gemma-4-31b-it-qat-w4a16-ct`.
+- Every agent must use the same model: `gemma-4-31b-it-qat-w4a16-ct`, or (since Oct 11, 2026) one of the smaller `gemma-4-12b-it-qat-w4a16-ct`, `gemma-4-e4b-it-qat-w4a16-ct`, `gemma-4-e2b-it-qat-w4a16-ct`. Agents may attach different LoRA adapters. Serving the 12B needs extra vLLM arguments (staff post, discussion 748287).
 - `eval_config.yaml` holds budgets under `evaluation:`. **Without it, each task gets 60 minutes and 100 tool calls**, which would blow the 12-hour limit.
 
 The official sample, for reference:
