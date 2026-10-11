@@ -1,0 +1,5 @@
+evaluation:
+  timeout_seconds: 180   # per tool call
+  max_tool_calls: 40     # submit_patch and get_status are free
+  max_time_minutes: 4    # per task; ~120 tasks x (4 + setup) must fit in 12 h
+  max_turns: 60
