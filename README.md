@@ -15,6 +15,7 @@ My entry for the Kaggle competition [Google – The Gemma 4 Developer Agent Comp
 | `scripts/pack.py` | Validate the agent against the harness rules and build `dist/submission.zip`. | yes |
 | `scripts/push_kaggle.sh` | Upload the build as a new version of the private dataset. | yes |
 | `scripts/kernel.py` | Start the TEST or SUBMIT notebook on Kaggle and download its output. | yes |
+| `scripts/show_trace.py` | Readable transcript of a task from a TEST run, for failure analysis. | yes |
 | `notebooks/` | Source of the two Kaggle notebooks. | yes |
 | `docs/` | [Agents 101](docs/agents-101.md), [harness notes](docs/harness-notes.md), [workflow](docs/workflow.md). | yes |
 | `experiments/log.md` | One row per run: what changed and what it scored. | yes |

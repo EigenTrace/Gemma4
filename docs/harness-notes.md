@@ -150,6 +150,16 @@ The official Getting Started notebook uses a compaction interval of 15; our TEST
 | Container B | Fresh snapshot, apply the patch (four increasingly lenient methods), reset test and config files, apply the hidden `test_patch`, run pytest on the target tests. |
 | Reset before grading | `test_*.py`, `*_test.py`, `.py` files under `tests/`, `test/`, `testing/`, plus `conftest.py`, `pytest.ini`, `pyproject.toml`, `tox.ini`, `setup.cfg`, `sitecustomize.py`, `*.pth`. Changes there are thrown away. |
 
+## Measured in our TEST runs
+
+| Finding | Value or effect | Source |
+|---|---|---|
+| vLLM startup on 4× L4 | 433 s | smoke test, 2026-10-11 |
+| Generation speed | About 37 tokens/s for a single long reply (a 3,971-token think took about 108 s) | rich_3506 trace |
+| Timeout without `submit_patch` | The task ended with an **empty patch**, despite the README's fallback. Submit before the time limit. | requests_6757, rich_3506 |
+| `pip install` | Hangs until `timeout_seconds` (offline sandbox) | requests_6757 |
+| Kaggle notebook sandbox | Lacks some test dependencies (e.g. `inline_snapshot` for FastAPI tutorial tests), so some tasks can't pass in TEST runs whatever the agent does | fastapi_14964 |
+
 ## Gotchas
 
 - The sample prompt tells the agent to call `search_similar_code` with error-message keywords. That contradicts how the tool works.

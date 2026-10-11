@@ -55,10 +55,11 @@ The competition data is about 22 GB, almost all repo snapshots; `fetch_data.sh` 
 | `BUILD_INFO.txt` | Which build ran. Must match your `dist/BUILD_INFO.txt`. |
 | `run_summary.json` | Resolved count, average agent minutes, average wall minutes per task, vLLM startup time. |
 | `run_tasks.jsonl` | One line per task: resolved, tool calls, duration, errors. |
-| `results/logs/<id>.log` | Readable transcript of the agent session. Start here for failures. |
 | `results/traces/trace_<id>.json` | Full trace: thoughts, tool calls, token usage. |
 | `results/patches/<id>.patch` | The diff the agent produced. |
 | `results/test_outputs/<id>.log` | Hidden-test pytest output. |
+
+`uv run scripts/show_trace.py results/test-<time>` gives a one-line summary per task; `uv run scripts/show_trace.py <trace file>` prints a step-by-step transcript with timings. (The `results/logs/` files are empty in TEST runs; the traces have everything.)
 
 Sort each failure into one bucket (malformed tool call, never found the right code, wrong fix, out of time, lost track after compaction, broke other tests) and tally them in the log.
 
