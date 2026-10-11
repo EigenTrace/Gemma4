@@ -25,6 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 KUSER = os.environ.get("KUSER", "while404")
 DATASET = f"{KUSER}/gemma4-agent"
 COMP = "gemma-4-developer-agent"
+# The harness wheels are built for Python 3.12. Kaggle's newest image has 3.13, so pin the
+# image the official Getting Started notebook uses (from its kernel-metadata.json).
+DOCKER_IMAGE = ("gcr.io/kaggle-private-byod/python@sha256:"
+                "37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461")
 KERNELS = {
     "test": {
         "slug": "gemma4-agent-test",
@@ -113,6 +117,7 @@ def push(name: str, limit: int | None, ids: list[str] | None) -> None:
         "competition_sources": [COMP],
         "kernel_sources": [],
         "model_sources": k["model_sources"],
+        "docker_image": DOCKER_IMAGE,
     }
     if k.get("machine_shape"):
         meta["machine_shape"] = k["machine_shape"]

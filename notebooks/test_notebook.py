@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+assert sys.version_info[:2] == (3, 12), f'The harness wheels need Python 3.12; this image has {sys.version}'
+
 os.environ['LITELLM_LOCAL_MODEL_COST_MAP'] = 'True'
 os.environ['TRANSFORMERS_NO_TF'] = '1'
 os.environ['VLLM_WORKER_MULTIPROC_METHOD'] = 'spawn'
