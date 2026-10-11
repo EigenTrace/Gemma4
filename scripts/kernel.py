@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Run the TEST and SUBMIT notebooks on Kaggle from the command line.
+
+  uv run scripts/kernel.py push test [--limit N] [--ids ID ...]  start a GPU run on the dev set
+  uv run scripts/kernel.py status test                            is it queued, running, done?
+  uv run scripts/kernel.py fetch test [--wait]                    download the run's output to results/
+  uv run scripts/kernel.py push submit                            CPU notebook that outputs submission.zip
+
+The notebooks are generated from notebooks/*.py (cells split on '# %%' lines),
+so their code lives in git like everything else. Each push starts a new run
+(a new notebook version) using the latest version of the gemma4-agent dataset.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+KUSER = os.environ.get("KUSER", "while404")
+DATASET = f"{KUSER}/gemma4-agent"
+COMP = "gemma-4-developer-agent"
+KERNELS = {
+    "test": {
+        "slug": "gemma4-agent-test",
+        "source": ROOT / "notebooks" / "test_notebook.py",
+        "enable_gpu": True,
+        "machine_shape": "NvidiaL4",
+        "dataset_sources": ["metric/gemma-4-developer-agent-wheelhouse", DATASET],
+        "model_sources": ["google/gemma-4/Other/gemma-4-31b-it-qat-w4a16-ct/2"],
+    },
+    "submit": {
+        "slug": "gemma4-agent-submit",
+        "source": ROOT / "notebooks" / "submit_cell.py",
+        "enable_gpu": False,
+        "dataset_sources": [DATASET],
+        "model_sources": [],
+    },
+}
+
+
+def kaggle(*args: str, capture: bool = False) -> str:
+    exe = shutil.which("kaggle") or str(Path.home() / ".local" / "bin" / "kaggle")
+    res = subprocess.run([exe, *args], capture_output=capture, text=True)
+    if res.returncode != 0:
+        sys.exit(f"kaggle {' '.join(args)} failed:\n{(res.stderr or '') + (res.stdout or '')}")
+    return res.stdout or ""
+
+
+def to_notebook(py_text: str) -> dict:
+    cells, kind, buf = [], "code", []
+
+    def flush():
+        text = "\n".join(buf).strip("\n")
+        if text:
+            if kind == "markdown":
+                text = "\n".join(re.sub(r"^# ?", "", line) for line in text.splitlines())
+                cells.append({"cell_type": "markdown", "metadata": {}, "source": text})
+            else:
+                cells.append({"cell_type": "code", "metadata": {}, "source": text,
+                              "execution_count": None, "outputs": []})
+
+    for line in py_text.splitlines():
+        m = re.match(r"^# %%(\s*\[markdown\])?", line)
+        if m:
+            flush()
+            kind, buf = ("markdown" if m.group(1) else "code"), []
+        else:
+            buf.append(line)
+    flush()
+    return {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python",
+                                                        "name": "python3"}}, "nbformat": 4, "nbformat_minor": 5}
+
+
+def wait_for_dataset(max_wait: int = 600) -> None:
+    for _ in range(max_wait // 15):
+        status = kaggle("datasets", "status", DATASET, capture=True).strip().lower()
+        if "ready" in status:
+            return
+        print(f"dataset {DATASET}: {status}; waiting...")
+        time.sleep(15)
+    sys.exit(f"dataset {DATASET} not ready after {max_wait} s")
+
+
+def push(name: str, limit: int | None, ids: list[str] | None) -> None:
+    k = KERNELS[name]
+    text = k["source"].read_text()
+    if name == "test":
+        for var, val in (("LIMIT", limit), ("TASK_IDS", ids)):
+            text, n = re.subn(rf"^{var} = None", f"{var} = {val!r}", text, count=1, flags=re.M)
+            if n != 1:
+                sys.exit(f"{k['source'].name} must contain a line starting with '{var} = None'")
+    out = ROOT / "dist" / "kernels" / name
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    (out / f"{k['slug']}.ipynb").write_text(json.dumps(to_notebook(text), indent=1))
+    meta = {
+        "id": f"{KUSER}/{k['slug']}",
+        "title": k["slug"],
+        "code_file": f"{k['slug']}.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": k["enable_gpu"],
+        "enable_tpu": False,
+        "enable_internet": False,
+        "dataset_sources": k["dataset_sources"],
+        "competition_sources": [COMP],
+        "kernel_sources": [],
+        "model_sources": k["model_sources"],
+    }
+    if k.get("machine_shape"):
+        meta["machine_shape"] = k["machine_shape"]
+    (out / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
+
+    wait_for_dataset()
+    print(kaggle("kernels", "push", "-p", str(out), capture=True).strip())
+    print(f"https://www.kaggle.com/code/{KUSER}/{k['slug']}")
+
+
+def status(name: str) -> str:
+    text = kaggle("kernels", "status", f"{KUSER}/{KERNELS[name]['slug']}", capture=True).strip()
+    print(text)
+    return text.lower()
+
+
+def fetch(name: str, wait: bool) -> None:
+    while True:
+        s = status(name)
+        if any(w in s for w in ("complete", "error", "cancel")):
+            break
+        if not wait:
+            sys.exit("Not finished yet. Run again later, or add --wait.")
+        time.sleep(60)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
+    dest = ROOT / "results" / f"{name}-{stamp}"
+    dest.mkdir(parents=True, exist_ok=True)
+    kaggle("kernels", "output", f"{KUSER}/{KERNELS[name]['slug']}", "-p", str(dest), "-o", "-q")
+    print(f"Downloaded to {dest.relative_to(ROOT)}/")
+    for f in ("BUILD_INFO.txt", "run_summary.json"):
+        if (dest / f).exists():
+            print(f"--- {f}\n{(dest / f).read_text().strip()}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Push, check and download the TEST/SUBMIT notebooks.")
+    ap.add_argument("action", choices=["push", "status", "fetch"])
+    ap.add_argument("name", choices=sorted(KERNELS))
+    ap.add_argument("--limit", type=int, help="test: run only the first N dev tasks")
+    ap.add_argument("--ids", nargs="+", help="test: run these task IDs instead of the dev set")
+    ap.add_argument("--wait", action="store_true", help="fetch: wait until the run finishes")
+    args = ap.parse_args()
+    if args.action == "push":
+        push(args.name, args.limit, args.ids)
+    elif args.action == "status":
+        status(args.name)
+    else:
+        fetch(args.name, args.wait)
+
+
+if __name__ == "__main__":
+    main()

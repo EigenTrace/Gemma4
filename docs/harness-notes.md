@@ -1,94 +1,169 @@
 # Harness notes
 
-Facts about how submissions are run and scored. The authoritative source is `data/HARNESS_README.md` (downloaded by `scripts/fetch_data.sh`) plus the competition's Overview, Data and Rules pages. When they disagree with this file, they win; update this file.
+How submissions are run and scored, condensed from `data/HARNESS_README.md` (the authoritative source, downloaded by `scripts/fetch_data.sh`) and the competition pages. Section numbers like (§5.3) point into that README.
 
-## Scoring and limits
+## Scoring
 
 | Item | Value |
 |---|---|
-| Metric | Resolve rate: share of tasks whose hidden tests pass. |
-| Hidden test set | About 120 tasks, split roughly half and half between the public leaderboard (58 tasks) and the private one. |
-| Scorer hardware | 4× NVIDIA L4. Tasks run one after another. |
-| Total time limit | 12 hours, **including sandbox setup**. Going over errors the whole submission. |
-| Submissions | 1 per day; the count resets at 00:00 UTC. Errored submissions still count. |
-| Deadlines | Entry and team merge: Nov 25, 2026. Final submission: Dec 2, 2026. Check the exact times on the Overview page. |
+| Metric | Resolution rate: resolved tasks ÷ tasks in the split. |
+| Resolved means | Hidden-test pytest exits 0, and the JUnit report shows every required test (`FAIL_TO_PASS`, `PASS_TO_PASS`) passed, none skipped, no failures or errors (§8.2). |
+| Hidden test set | About 120 tasks; the public leaderboard uses 58 of them, the private one the rest. |
+| Time limit | 12 hours for the whole run, sandbox setup included. Going over errors the submission. |
+| Submissions | 1 per day; resets at 00:00 UTC. Errored submissions count. |
+| Deadlines | Entry and team merge Nov 25, 2026; final submission Dec 2, 2026. |
 
-## Submission format
+## Competition data
 
-| Part | Required | Notes |
+| Path | What it is | Size |
 |---|---|---|
-| `agent.yaml` at the zip root | yes | Google ADK Agent Config YAML. Declarative only: no Python agent code. |
-| Model | fixed | `gemma-4-31b-it-qat-w4a16-ct`. Optional LoRA adapters via an `adapter:` line. |
-| `eval_config.yaml` | no | Budgets, under an `evaluation:` key. |
-| `prompts/` | no | Prompt files referenced from the YAML. |
-| `configs/sampling.yaml` | no | Sampling settings. |
-| `sub_agents/` | no | YAML configs for helper agents. |
-| `skills/` | no | Skill folders (`SKILL.md` plus resources and scripts). |
+| `HARNESS_README.md` | Full harness reference. | 49 KB |
+| `tasks.jsonl` | 129 published tasks: FastAPI 67, Rich 48, Requests 13, HTTPX 1. Fields: `instance_id`, `repo`, `base_commit`, `problem_statement`, `hints_text`, `created_at`, plus the gold `patch` and hidden `test_patch`. None has hints. | 2 MB |
+| `sample_submission/` | Starter agent. Its two LoRA adapters are random placeholders. | 450 KB |
+| `snapshots/` | Repo snapshot per task (`.tgz`). | ~22 GB |
+| `graphs/`, `embeddings/` | Code graph and symbol embeddings per repo commit, used by the code-intelligence tools. | ~1 GB |
+| `wheels/`, `docker/`, `sandbox/` | Offline packages and sandbox setup. | small |
 
-Budgets in the official sample are far too small for real tasks:
+Only the first three are downloaded to the Mac. Everything else is used on Kaggle.
 
-| Setting | Sample | Ours (start) |
-|---|---|---|
-| `timeout_seconds` (per tool call) | 60 | 180 |
-| `max_tool_calls` | 10 | 40 |
-| `max_time_minutes` (per task) | 1 | 4 |
-| `max_turns` | 50 | 60 |
+## Submission format (§2)
 
-## Sandbox
+- Exactly one root config: `agent.yaml`, `agent.yml`, `root_agent.yaml` or `root_agent.yml`.
+- Allowed file types: `.yaml .yml .md .txt .py .json .safetensors`. Anything else (including `.sh`, `.bin`) is rejected.
+- Total unpacked size under 3 GiB. No symlinks.
+- `!include <path>` embeds a file. The path is relative to the file containing it; `.md`/`.txt` load as text, `.yaml` is parsed. Absolute paths and paths escaping the submission are blocked.
+- Every agent must use `model: gemma-4-31b-it-qat-w4a16-ct`.
+- `eval_config.yaml` holds budgets under `evaluation:`. **Without it, each task gets 60 minutes and 100 tool calls**, which would blow the 12-hour limit.
 
-| Container | Role |
+The official sample, for reference:
+
+```yaml
+name: swe_baseline_agent
+model: gemma-4-31b-it-qat-w4a16-ct
+adapter: main_lora                       # placeholder weights; we remove this line
+instruction: !include prompts/system.md
+tools:
+  - run_command
+  - read_file
+  - edit_file
+  - write_file
+  - get_status
+  - submit_patch
+  - get_code_neighbors
+  - search_similar_code
+  - get_code_subgraph
+  - agent_tool:                          # a helper agent the main agent can call like a tool
+      config_path: sub_agents/code_analyzer.yaml
+      skip_summarization: true
+generate_content_config: !include configs/sampling.yaml
+```
+
+### Agent fields (`LlmAgent`, the default class)
+
+| Field | Notes |
 |---|---|
-| A | Runs the agent. The repo is at `/workspace`. |
-| B | Applies the agent's diff plus the hidden `test_patch` to a clean copy and runs pytest. |
+| `name`, `model` | Required. |
+| `instruction` | The system prompt. ADK fills `{name}` from session state (see below). |
+| `description` | What a parent agent sees when deciding to delegate. |
+| `tools` | Tool names, `agent_tool: {config_path, skip_summarization}` entries, or inline agents. |
+| `sub_agents` | `{config_path}` entries for agent transfer. |
+| `skills` | Paths to skill folders, each with a `SKILL.md`. |
+| `adapter` | Name of a folder under `adapters/` holding a PEFT LoRA (`adapter_config.json` + `adapter_model.safetensors`). |
+| `output_key`, `include_contents`, `disallow_transfer_*` | Advanced flow control. |
+| `generate_content_config` | Sampling settings (below). |
 
-Rules that follow from this:
+Other classes: `SequentialAgent`, `ParallelAgent` and `LoopAgent` (up to 500 iterations) run their `sub_agents` in fixed patterns.
 
-- Everything changed under `/workspace` ends up in the diff. Scratch and reproduction scripts go in `/tmp`.
-- Edits to test files and config files are reset before grading, so "fixing" a test does nothing.
-- Never modify `/workspace/pytest.ini` or `conftest.py`.
-- If the agent never calls `submit_patch`, the harness extracts the diff anyway. `submit_patch` is mostly a clean way to finish early.
+### Sampling settings (`generate_content_config`)
 
-## Tools
-
-| Tool | Counts toward `max_tool_calls` | Notes |
+| Setting | Allowed | Sample |
 |---|---|---|
-| `run_command` | yes | Shell in Container A, limited by `timeout_seconds`. |
-| `read_file` | yes | At most 150 lines or 10,000 characters per call. Use line ranges. |
-| `edit_file` | yes | Search and replace with three tiers of matching, strict first. |
-| `write_file` | yes | Creates or overwrites a file. |
-| `get_code_neighbors` | yes | Code-graph navigation around a symbol. |
-| `get_code_subgraph` | yes | A larger slice of the code graph. |
-| `search_similar_code` | yes | Takes **symbol names**, not free text or error messages. |
-| `get_status` | no (free) | Remaining budget. |
-| `submit_patch` | no (free) | Ends the task. |
-| `run_skill_script`, `load_skill_resource` | yes | Available when skills are included. |
+| `temperature`, `top_p`, `top_k`, penalties, `seed`, `stop_sequences` | Any valid value | `temperature: 0.2`, `top_p: 0.95` |
+| `max_output_tokens` | 1 to 32,768 (default 16,384) | 16,384 |
+| `thinking_config.thinking_budget` | 0 to 32,768 (default 4,096); 0 disables thinking | 4,096 |
+| `thinking_config.include_thoughts` | true / false | true |
+| `thinking_config.thinking_level` | Avoid with vLLM; use `thinking_budget` instead | not set |
+| `tools`, `system_instruction`, `http_options`, `safety_settings`, `response_schema` | **Forbidden** (validation error) | |
 
-Known mistake in the official sample: `prompts/system.md` tells the agent to call `search_similar_code` with keywords from the error message. That doesn't match how the tool works.
+### Braces in prompts can crash the agent
 
-## Model and context
+ADK replaces `{name}` in an instruction with the session-state value `name`. The harness sets `problem_description` always and `hints` only when the task has hints. Any other `{identifier}` in a prompt, such as a code example with `{value}`, raises an error at runtime. Write `{hints?}` for optional values and avoid other braces around plain words. `scripts/pack.py` checks this.
 
-| Setting | Value |
+## What the agent sees (§5)
+
+The first user message has up to seven parts: the repo name and problem statement; hints; the task budget; environment rules (command timeout, 5,000-character output limit, 150 lines per `read_file`, offline); standard instructions (work in `/workspace`, verify with targeted tests, call `submit_patch`); a note on the code-intelligence tools; and the first 150 entries of `find . -maxdepth 3`.
+
+### How a task ends (§5.3)
+
+| Event | Effect |
 |---|---|
-| `max_model_len` (context window) | 32,768 tokens |
-| Compaction | Starts when history passes 14,336 tokens; interval 5 |
-| Default `max_output_tokens` | 16,384 |
-| Default `thinking_budget` | 4,096 |
-| Generation speed on the scorer | About 25 tokens per second |
+| `submit_patch` called | The loop ends as soon as the current turn finishes. Verify first, submit last. |
+| Turn ends without a tool call | The harness sends a nudge. After 3 consecutive nudges the task ends. |
+| Output cut off mid tool call | Nudge: "emit your next tool call immediately… split the change into smaller edits". |
+| Budget exhausted | Task ends; the current diff is still extracted and graded. |
+| 10 or fewer tool calls left (when the budget is at least 20) | Every tool response carries a `budget_warning`. |
 
-## Common failure modes
+## Tools (§6)
 
-- Malformed tool calls, or calls to tools that aren't declared in `agent.yaml`.
-- Reading whole files and flooding the context, then losing findings at compaction.
-- Running the full test suite and hitting `timeout_seconds`.
-- Spending the time budget on thinking instead of acting.
+All return JSON with `"status": "ok"` or `"status": "error"` plus details.
+
+| Tool | Counts as a call | Behaviour |
+|---|---|---|
+| `run_command(command)` | yes | Bash in `/workspace`. Timeout is `timeout_seconds` or the time left, whichever is less; a timeout doesn't end the task. stdout and stderr each cut to 5,000 characters. |
+| `read_file(filepath, start_line, end_line)` | yes | 1-indexed, inclusive. At most 150 lines and 10,000 characters per call; `is_truncated` tells you if there's more. |
+| `edit_file(filepath, old_string, new_string, allow_multiple=False)` | yes | Replace text. Matching tries exact, then line-by-line ignoring indentation, then a whitespace-tolerant regex. Fails if `old_string` matches more than once (unless `allow_multiple`), or the file is missing or empty. |
+| `write_file(filepath, content)` | yes | Create or overwrite; makes parent folders. |
+| `get_code_neighbors(node, edge_type, max_neighbors=50)` | yes | Callers, callees and definitions of a symbol. Short names like `FastAPI.get` are resolved. |
+| `search_similar_code(query, k=10)` | yes | Nearest symbols by embedding. **The query must be a symbol name** (`HTTPConnection`), not a sentence or error message: there is no live embedding model. |
+| `get_code_subgraph(nodes)` | yes | The graph connecting a list of symbols. |
+| `get_status()` | no | Budget used and left. |
+| `submit_patch()` | no | Records `git diff` of `/workspace` (new files included) and ends the task after this turn. |
+
+Paths are relative to `/workspace`; `..` is rejected.
+
+## Budgets and limits (§7)
+
+| Setting | `eval_config.yaml` key | Harness default | Sample | Ours (start) |
+|---|---|---|---|---|
+| Agent time per task | `max_time_minutes` | 60 | 1 | 4 |
+| Tool calls per task | `max_tool_calls` | 100 | 10 | 40 |
+| Model turns per task | `max_turns` | 500 | 50 | 60 |
+| Command timeout | `timeout_seconds` | 300 s | 60 s | 180 s |
+
+The task timer starts only after the sandbox is set up, so setup time is outside `max_time_minutes`. It still counts toward the 12-hour limit.
+
+| Context setting | Scoring value |
+|---|---|
+| `max_model_len` | 32,768 tokens (prompt + thinking + output) |
+| Compaction | Every 5 events once history passes 14,336 tokens; keeps the last 5, overlap 2 |
+| Generation speed | About 25 tokens per second |
+
+The official Getting Started notebook uses a compaction interval of 15; our TEST notebook uses 5 to match scoring.
+
+## Sandbox and grading (§4, §8)
+
+| Step | Detail |
+|---|---|
+| Container A setup | Extract the snapshot at `base_commit` (no future git history), `pip install -e`, install test dependencies, write `pytest.ini` and `conftest.py`, commit "baseline". |
+| Container limits | 4 GiB RAM (over it: killed, exit 137), 2 vCPUs, no network. Kaggle notebooks use a subprocess sandbox instead of Docker. |
+| Patch | `git add -N . && git diff` of `/workspace`. Untracked files in `/workspace` are included, so scratch scripts belong in `/tmp`. |
+| Container B | Fresh snapshot, apply the patch (four increasingly lenient methods), reset test and config files, apply the hidden `test_patch`, run pytest on the target tests. |
+| Reset before grading | `test_*.py`, `*_test.py`, `.py` files under `tests/`, `test/`, `testing/`, plus `conftest.py`, `pytest.ini`, `pyproject.toml`, `tox.ini`, `setup.cfg`, `sitecustomize.py`, `*.pth`. Changes there are thrown away. |
+
+## Gotchas
+
+- The sample prompt tells the agent to call `search_similar_code` with error-message keywords. That contradicts how the tool works.
+- Huge `edit_file` calls after long thinking get cut off by `max_output_tokens`. Prefer small, incremental edits.
+- Don't touch `/workspace/pytest.ini` or `conftest.py`; they're part of the baseline commit, so edits show up in the patch.
+- Editing `pyproject.toml` or `setup.cfg` does nothing; they are reset before grading.
+- An empty patch can't pass. The sample prompt insists on a non-empty patch.
 
 ## Kaggle environment
 
 | Item | Value |
 |---|---|
-| Competition type | Code competition: Kaggle reruns your notebook and takes `/kaggle/working/submission.zip` from its output. |
 | Competition files | `/kaggle/input/competitions/gemma-4-developer-agent` |
-| Your datasets | `/kaggle/input/datasets/<owner>/<slug>` |
+| Our dataset | `/kaggle/input/datasets/while404/gemma4-agent` |
 | Model weights | `/kaggle/input/models/google/gemma-4/other/gemma-4-31b-it-qat-w4a16-ct/2` |
-| Offline Python packages | Dataset `metric/gemma-4-developer-agent-wheelhouse` |
-| L4×4 notebooks | Internet must be off. GPU quota is used at 2× the normal rate. Queues can be long. |
+| Harness packages | Dataset `metric/gemma-4-developer-agent-wheelhouse` |
+| GPU notebooks | Machine shape `NvidiaL4`, internet off. GPU quota is used at 2× the normal rate. vLLM takes several minutes to start. |

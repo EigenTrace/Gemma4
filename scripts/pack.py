@@ -5,15 +5,16 @@
 # ///
 """Validate submission/ and zip it to dist/submission.zip.
 
-The checks mirror the rules in docs/harness-notes.md. They catch the mistakes
-that would waste a daily submission, but they can't prove the harness accepts
-the agent; the TEST notebook does that. Errors stop the build; warnings don't.
+The checks follow data/HARNESS_README.md (sections 2, 3 and 7). They catch the
+mistakes that would waste a daily submission, but they can't prove the harness
+accepts the agent; a TEST run does that. Errors stop the build; warnings don't.
 
 Usage: uv run scripts/pack.py [--check]
 """
 import argparse
 import datetime as dt
 import hashlib
+import re
 import subprocess
 import sys
 import zipfile
@@ -26,20 +27,22 @@ SRC = ROOT / "submission"
 DIST = ROOT / "dist"
 
 MODEL = "gemma-4-31b-it-qat-w4a16-ct"
+ROOT_CONFIGS = {"agent.yaml", "agent.yml", "root_agent.yaml", "root_agent.yml"}
 KNOWN_TOOLS = {
-    "run_command", "read_file", "edit_file", "write_file", "submit_patch", "get_status",
-    "get_code_neighbors", "get_code_subgraph", "search_similar_code",
-    "run_skill_script", "load_skill_resource",
+    "run_command", "submit_patch", "get_status", "read_file", "edit_file", "write_file",
+    "get_code_neighbors", "search_similar_code", "get_code_subgraph",
 }
+ALLOWED_EXT = {".yaml", ".yml", ".md", ".txt", ".py", ".json", ".safetensors"}
 EVAL_KEYS = {"timeout_seconds", "max_tool_calls", "max_time_minutes", "max_turns"}
-TEXT_EXT = {".yaml", ".yml", ".md", ".txt", ".json", ".jinja", ".j2"}
-SCRIPT_EXT = {".py", ".sh"}             # only expected inside skills/
-WEIGHT_EXT = {".safetensors", ".bin"}   # only expected inside adapters/
-PATH_EXT = TEXT_EXT | WEIGHT_EXT
+FORBIDDEN_GEN_KEYS = {"tools", "system_instruction", "http_options", "safety_settings", "response_schema"}
+STATE_VARS = {"problem_description"}           # always in session state
+OPTIONAL_STATE_VARS = {"hints"}                # only present when the task has hints
 MAX_BYTES = 3 * 1024**3
+MAX_FILES = 10_000
+MAX_TOKENS = 32_768
 
 N_TASKS = 120           # approximate size of the hidden test set
-SETUP_MIN = 1.0         # guessed sandbox setup per task; measure it in the TEST notebook
+SETUP_MIN = 1.0         # guessed sandbox setup per task (outside max_time_minutes); measure in TEST runs
 LIMIT_MIN = 12 * 60     # whole run, setup included
 TOKENS_PER_SEC = 25     # scorer generation speed
 
@@ -47,7 +50,7 @@ errors: list[str] = []
 warnings: list[str] = []
 
 
-# --- YAML that tolerates custom tags such as !include -------------------------
+# --- YAML that keeps custom tags such as !include ------------------------------
 class Tagged:
     def __init__(self, tag: str, value):
         self.tag, self.value = tag, value
@@ -70,35 +73,67 @@ def _any_tag(loader, suffix, node):
 Loader.add_multi_constructor("!", _any_tag)
 
 
-def walk(obj, key=None):
-    """Yield (key, value) for every value in a parsed YAML tree."""
-    yield key, obj
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            yield from walk(v, k)
-    elif isinstance(obj, list):
-        for v in obj:
-            yield from walk(v, key)
-    elif isinstance(obj, Tagged) and not isinstance(obj.value, str):
-        yield from walk(obj.value, key)
-
-
-def resolves(ref: str, base: Path) -> bool:
-    return (base / ref).exists() or (SRC / ref).exists()
-
-
 def rel(p: Path) -> str:
-    return p.relative_to(SRC).as_posix()
+    try:
+        return p.resolve().relative_to(SRC.resolve()).as_posix()
+    except ValueError:
+        return str(p)
 
 
-# --- checks ------------------------------------------------------------------
+def inside_src(p: Path) -> bool:
+    try:
+        p.resolve().relative_to(SRC.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def load_yaml(path: Path):
+    try:
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
+    except (yaml.YAMLError, UnicodeDecodeError) as e:
+        errors.append(f"{rel(path)}: invalid YAML: {e}")
+        return None
+
+
+def resolve_include(tag: Tagged, where: Path) -> Path | None:
+    """!include paths are relative to the file that contains them."""
+    ref = tag.value
+    if tag.tag != "!include":
+        errors.append(f"{rel(where)}: unsupported YAML tag {tag.tag}")
+        return None
+    if not isinstance(ref, str) or ref.startswith("/") or "\0" in ref:
+        errors.append(f"{rel(where)}: bad !include path {ref!r}")
+        return None
+    target = where.parent / ref
+    if not inside_src(target):
+        errors.append(f"{rel(where)}: !include {ref} points outside submission/")
+        return None
+    if not target.is_file():
+        errors.append(f"{rel(where)}: !include target not found: {ref}")
+        return None
+    return target
+
+
+def deref(value, where: Path):
+    """Follow an !include so the included content can be checked."""
+    if isinstance(value, Tagged):
+        target = resolve_include(value, where)
+        if target is None:
+            return None, where
+        if target.suffix in (".yaml", ".yml"):
+            return load_yaml(target), target
+        return target.read_text(encoding="utf-8"), target
+    return value, where
+
+
+# --- checks --------------------------------------------------------------------
 def check_files() -> list[Path]:
     if not SRC.is_dir():
         sys.exit("No submission/ folder. Run: uv run scripts/init_submission.py")
-    if not (SRC / "agent.yaml").is_file():
-        errors.append("agent.yaml must sit at the root of submission/")
-    for extra in sorted(p.name for p in SRC.glob("*.y*ml") if p.name not in ("agent.yaml", "eval_config.yaml")):
-        warnings.append(f"extra YAML at the root: {extra} (the harness expects one root agent config)")
+    roots = sorted(p.name for p in SRC.iterdir() if p.name in ROOT_CONFIGS)
+    if len(roots) != 1:
+        errors.append(f"need exactly one root config ({', '.join(sorted(ROOT_CONFIGS))}); found {roots or 'none'}")
 
     files, total = [], 0
     for p in sorted(SRC.rglob("*")):
@@ -110,53 +145,122 @@ def check_files() -> list[Path]:
             continue
         if not p.is_file():
             continue
-        ext = p.suffix.lower()
-        if ext in SCRIPT_EXT and parts[0] != "skills":
-            warnings.append(f"script outside skills/: {rel(p)}")
-        elif ext in WEIGHT_EXT and "adapters" not in parts:
-            warnings.append(f"weights outside an adapters/ folder: {rel(p)}")
-        elif ext not in TEXT_EXT | SCRIPT_EXT | WEIGHT_EXT:
-            warnings.append(f"unusual file type: {rel(p)}")
+        if p.suffix.lower() not in ALLOWED_EXT:
+            errors.append(f"file type not allowed: {rel(p)} (allowed: {' '.join(sorted(ALLOWED_EXT))})")
         total += p.stat().st_size
         files.append(p)
     if total > MAX_BYTES:
         errors.append(f"submission is {total / 1024**3:.2f} GiB; the limit is 3 GiB")
+    if len(files) > MAX_FILES:
+        errors.append(f"{len(files)} files; the limit is {MAX_FILES}")
     return files
 
 
-def check_yaml(path: Path) -> dict | None:
-    try:
-        doc = yaml.load(path.read_text(), Loader=Loader)
-    except yaml.YAMLError as e:
-        errors.append(f"{rel(path)}: invalid YAML: {e}")
-        return None
-    base = path.parent
-    for key, val in walk(doc):
-        if isinstance(val, Tagged) and isinstance(val.value, str) and not resolves(val.value, base):
-            errors.append(f"{rel(path)}: {val.tag} target not found: {val.value}")
-        elif key == "config_path" and isinstance(val, str) and not resolves(val, base):
-            errors.append(f"{rel(path)}: config_path not found: {val}")
-        elif key == "adapter" and isinstance(val, str) and not resolves(val, base):
-            errors.append(f"{rel(path)}: adapter not found: {val}")
-        elif key == "model" and isinstance(val, str) and val != MODEL:
-            warnings.append(f"{rel(path)}: model is {val!r}; the competition model is {MODEL!r}")
-        elif key == "tools" and isinstance(val, list):
-            for item in val:
-                name = item.get("name") if isinstance(item, dict) else item
-                if isinstance(name, str) and name not in KNOWN_TOOLS:
-                    warnings.append(f"{rel(path)}: tool {name!r} is not a known harness tool")
-        elif (isinstance(val, str) and not val.startswith("/") and len(val) < 200
-              and not any(c.isspace() for c in val) and Path(val).suffix.lower() in PATH_EXT
-              and not resolves(val, base)):
-            warnings.append(f"{rel(path)}: {key}: {val!r} looks like a file path but doesn't exist")
-    return doc if isinstance(doc, dict) else None
+def check_instruction(text: str, where: Path) -> None:
+    """ADK fills {name} from session state; an unknown name crashes the agent at runtime."""
+    for m in re.finditer(r"\{+([^{}]*)\}+", text):
+        name = m.group(1).strip()
+        bare = name.rstrip("?")
+        if not re.fullmatch(r"(app:|user:|temp:)?[A-Za-z_][A-Za-z0-9_]*", bare) or name.endswith("?"):
+            continue  # not a state reference, or explicitly optional
+        if bare in OPTIONAL_STATE_VARS:
+            warnings.append(f"{rel(where)}: {{{bare}}} is missing when a task has no hints; write {{{bare}?}}")
+        elif bare not in STATE_VARS:
+            errors.append(f"{rel(where)}: {{{bare}}} will be read as a session-state variable and crash; "
+                          f"rephrase it without braces or write {{{bare}?}}")
 
 
-def check_budget(eval_doc: dict | None, sampling: dict | None) -> str:
-    if eval_doc is None:
-        warnings.append("no eval_config.yaml: the harness defaults apply (the sample's are 1 minute per task)")
-        return "budget: harness defaults"
-    ev = eval_doc.get("evaluation")
+def check_generation(cfg, where: Path) -> dict:
+    if not isinstance(cfg, dict):
+        errors.append(f"{rel(where)}: generate_content_config must be a mapping")
+        return {}
+    for k in sorted(FORBIDDEN_GEN_KEYS & set(cfg)):
+        errors.append(f"{rel(where)}: '{k}' is not allowed in generate_content_config")
+    mot = cfg.get("max_output_tokens")
+    if mot is not None and not (isinstance(mot, int) and 1 <= mot <= MAX_TOKENS):
+        errors.append(f"{rel(where)}: max_output_tokens must be 1..{MAX_TOKENS}")
+    think = cfg.get("thinking_config") or {}
+    tb = think.get("thinking_budget") if isinstance(think, dict) else None
+    if tb is not None and not (isinstance(tb, int) and 0 <= tb <= MAX_TOKENS):
+        errors.append(f"{rel(where)}: thinking_budget must be 0..{MAX_TOKENS}")
+    if isinstance(think, dict) and "thinking_level" in think:
+        warnings.append(f"{rel(where)}: drop thinking_level; with vLLM use thinking_budget + include_thoughts")
+    return cfg
+
+
+def check_agent(path: Path, seen: set, summary: dict) -> None:
+    """Check one agent config and everything it references."""
+    key = path.resolve()
+    if key in seen:
+        return
+    seen.add(key)
+    doc = load_yaml(path)
+    if not isinstance(doc, dict):
+        if doc is not None:
+            errors.append(f"{rel(path)}: an agent config must be a mapping")
+        return
+
+    if doc.get("agent_class", "LlmAgent") == "LlmAgent":
+        model = doc.get("model")
+        if model is None:
+            errors.append(f"{rel(path)}: missing model (must be {MODEL})")
+        elif str(model).split("/")[-1] != MODEL:
+            errors.append(f"{rel(path)}: model {model!r}; every agent must use {MODEL!r}")
+
+    adapter = doc.get("adapter")
+    if adapter is not None:
+        a = SRC / "adapters"
+        if not ((a / str(adapter)).is_dir() or (a / f"{adapter}.safetensors").is_file()):
+            errors.append(f"{rel(path)}: adapter {adapter!r} not found under adapters/")
+
+    for k in ("instruction", "global_instruction"):
+        if k in doc:
+            text, src = deref(doc[k], path)
+            if isinstance(text, str):
+                check_instruction(text, src)
+
+    if "generate_content_config" in doc:
+        cfg, src = deref(doc["generate_content_config"], path)
+        if cfg is not None:
+            summary.setdefault("gen", check_generation(cfg, src))
+
+    def follow(ref, label):
+        if not isinstance(ref, str):
+            errors.append(f"{rel(path)}: {label} must be a path string")
+            return
+        target = path.parent / ref
+        if not target.is_file() and (SRC / ref).is_file():
+            warnings.append(f"{rel(path)}: {label} {ref} only resolves from the submission root")
+            target = SRC / ref
+        if not target.is_file() or not inside_src(target):
+            errors.append(f"{rel(path)}: {label} not found: {ref}")
+            return
+        check_agent(target, seen, summary)
+
+    for item in doc.get("tools") or []:
+        if isinstance(item, str):
+            if item not in KNOWN_TOOLS:
+                errors.append(f"{rel(path)}: unknown tool {item!r} (known: {', '.join(sorted(KNOWN_TOOLS))})")
+            summary.setdefault("tools", set()).add(item)
+        elif isinstance(item, dict) and "agent_tool" in item:
+            follow((item["agent_tool"] or {}).get("config_path"), "agent_tool config_path")
+        elif not isinstance(item, dict):
+            errors.append(f"{rel(path)}: unexpected tools entry {item!r}")
+    for sub in doc.get("sub_agents") or []:
+        if isinstance(sub, dict) and "config_path" in sub:
+            follow(sub["config_path"], "sub_agents config_path")
+    for skill in doc.get("skills") or []:
+        if not (path.parent / str(skill) / "SKILL.md").is_file() and not (SRC / str(skill) / "SKILL.md").is_file():
+            errors.append(f"{rel(path)}: skill {skill!r} has no SKILL.md")
+
+
+def check_budget(gen: dict) -> str:
+    path = SRC / "eval_config.yaml"
+    if not path.is_file():
+        errors.append("no eval_config.yaml: the harness would default to 60 min per task and blow the 12 h limit")
+        return "budget: missing"
+    doc = load_yaml(path)
+    ev = doc.get("evaluation") if isinstance(doc, dict) else None
     if not isinstance(ev, dict):
         errors.append("eval_config.yaml: settings must sit under a top-level 'evaluation:' key")
         return "budget: invalid"
@@ -164,15 +268,17 @@ def check_budget(eval_doc: dict | None, sampling: dict | None) -> str:
         warnings.append(f"eval_config.yaml: unknown setting {k!r}")
     t = ev.get("max_time_minutes")
     if not isinstance(t, (int, float)):
-        warnings.append("eval_config.yaml: max_time_minutes not set")
-        return "budget: max_time_minutes not set"
+        errors.append("eval_config.yaml: set max_time_minutes (the default is 60)")
+        return "budget: max_time_minutes missing"
     est = N_TASKS * (t + SETUP_MIN)
-    line = f"budget: {t} min/task -> about {est / 60:.1f} h for {N_TASKS} tasks (limit {LIMIT_MIN // 60} h)"
+    line = (f"budget: {t} min/task, {ev.get('max_tool_calls', 100)} tool calls, "
+            f"{ev.get('timeout_seconds', 300)} s/command -> worst case about {est / 60:.1f} h "
+            f"for {N_TASKS} tasks (limit {LIMIT_MIN // 60} h)")
     if est > LIMIT_MIN:
         errors.append(f"{line}. The whole submission would error.")
     elif est > 0.9 * LIMIT_MIN:
         warnings.append(f"{line}. Little margin.")
-    think = next((v for k, v in walk(sampling) if k == "thinking_budget"), None)
+    think = ((gen or {}).get("thinking_config") or {}).get("thinking_budget")
     if isinstance(think, int) and think > 0:
         line += f"; a full think ({think} tokens) takes about {think / TOKENS_PER_SEC:.0f} s"
     return line
@@ -192,7 +298,7 @@ def git_state() -> str:
     return head
 
 
-# --- build -------------------------------------------------------------------
+# --- build ---------------------------------------------------------------------
 def build(files: list[Path], budget: str, git: str) -> None:
     DIST.mkdir(exist_ok=True)
     for name in ("submission.zip", "BUILD_INFO.txt", "dev_set.txt"):
@@ -208,8 +314,8 @@ def build(files: list[Path], budget: str, git: str) -> None:
 
     with zipfile.ZipFile(out) as z:
         names = z.namelist()
-        if "agent.yaml" not in names or z.testzip() is not None:
-            sys.exit("Built zip failed its self-check (agent.yaml missing at the root, or corrupt).")
+        if not ROOT_CONFIGS & set(names) or z.testzip() is not None:
+            sys.exit("Built zip failed its self-check (no root config, or corrupt).")
 
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
     built = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -226,17 +332,26 @@ def main() -> None:
     args = ap.parse_args()
 
     files = check_files()
-    docs = {rel(p): check_yaml(p) for p in files if p.suffix.lower() in (".yaml", ".yml")}
-    budget = check_budget(docs.get("eval_config.yaml"), docs.get("configs/sampling.yaml"))
+    summary: dict = {}
+    seen: set = set()
+    for name in sorted(ROOT_CONFIGS):
+        if (SRC / name).is_file():
+            check_agent(SRC / name, seen, summary)
+    for p in files:  # standalone agent configs are validated by the harness too
+        if p.suffix in (".yaml", ".yml") and p.parent.name == "sub_agents":
+            check_agent(p, seen, summary)
+    budget = check_budget(summary.get("gen", {}))
     git = git_state()
 
     print(budget)
-    for w in warnings:
+    if summary.get("tools"):
+        print("tools: " + ", ".join(sorted(summary["tools"])))
+    for w in dict.fromkeys(warnings):  # dedupe: shared files are checked once per agent
         print(f"WARN   {w}")
-    for e in errors:
+    for e in dict.fromkeys(errors):
         print(f"ERROR  {e}")
     if errors:
-        sys.exit(f"{len(errors)} error(s); nothing built.")
+        sys.exit(f"{len(dict.fromkeys(errors))} error(s); nothing built.")
     if not args.check:
         build(files, budget, git)
 

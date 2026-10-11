@@ -11,12 +11,19 @@ mkdir -p "$DATA"
 
 command -v kaggle >/dev/null || { echo "kaggle CLI not found. Run: uv tool install kaggle"; exit 1; }
 
-echo "Listing competition files..."
+echo "Listing competition files (about 22 GB in total; we only fetch the small ones)..."
 LIST="$DATA/.files.csv"
-kaggle competitions files "$COMP" --csv --page-size 200 > "$LIST"
+: > "$LIST"
+TOKEN=""
+while :; do  # the listing comes in pages of up to 200 files
+  OUT="$(kaggle competitions files "$COMP" --csv --page-size 200 ${TOKEN:+--page-token "$TOKEN"})"
+  printf '%s\n' "$OUT" | grep -v -e '^Next Page Token' -e '^name,size' >> "$LIST" || true
+  TOKEN="$(printf '%s\n' "$OUT" | sed -n 's/^Next Page Token = //p')"
+  [ -n "$TOKEN" ] || break
+done
 
 # The first CSV column is the file path inside the competition data
-WANTED="$(tail -n +2 "$LIST" | cut -d, -f1 \
+WANTED="$(cut -d, -f1 "$LIST" \
   | grep -E '(^|/)(HARNESS_README\.md|tasks\.jsonl)$|(^|/)sample_submission/' \
   | grep -v '/adapters/' || true)"
 

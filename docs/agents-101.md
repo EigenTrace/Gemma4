@@ -8,11 +8,11 @@ A language model on its own turns text into more text. An agent puts the model i
 
 | Step | Who | What happens |
 |---|---|---|
-| 1 | Harness | Sends the model the system prompt (your rules), the tools it may call, and the task (a GitHub issue). |
+| 1 | Harness | Sends the model the system prompt (your rules), the tools it may call, and a first message with the task (a GitHub issue), the budget, the sandbox rules and a listing of the repo. |
 | 2 | Model | Replies with plain text or a **tool call**, for example `run_command(command="pytest tests/test_x.py -q")`. |
 | 3 | Harness | Runs the tool inside the sandbox (Container A) and appends the result to the conversation. |
 | 4 | Model | Reads the result and picks the next call. Steps 2 to 4 repeat. |
-| 5 | Harness | Stops when the model calls `submit_patch` or a budget runs out (turns, tool calls, minutes). |
+| 5 | Harness | Stops after the turn in which the model calls `submit_patch`, when a budget runs out (turns, tool calls, minutes), or after 3 turns in a row without a tool call. |
 | 6 | Grader | Takes the diff of `/workspace`, applies it in a clean Container B along with hidden tests, and runs pytest. If they pass, the task is resolved. |
 
 This reason, act, observe loop is called **ReAct**. Claude Code, Cursor's agent, OpenHands and SWE-agent are all variations of it.
@@ -53,7 +53,7 @@ $$\text{seconds per turn} \approx \frac{\text{thinking tokens} + \text{output to
 
 A full 4,096-token think takes about 160 seconds, which is most of a 4-minute task budget.
 
-The whole run must also finish within 12 hours, including sandbox setup, or the entire submission errors:
+The per-task limit counts only the agent's own time. The whole run, sandbox setup included, must also finish within 12 hours, or the entire submission errors:
 
 $$N_\text{tasks} \times \left(t_\text{task} + t_\text{setup}\right) < 720 \text{ minutes}$$
 
@@ -66,12 +66,12 @@ The submission is configuration, not code. These are all the knobs:
 | Lever | File | What it changes |
 |---|---|---|
 | System prompt | `prompts/system.md` | The agent's workflow and rules. By far the biggest lever. |
-| Tool list | `agent.yaml`, under `tools:` | Which tools the model can call. |
+| Tool list | `agent.yaml`, under `tools:` | Which of the 9 built-in tools the model can call. |
 | Sampling | `configs/sampling.yaml` | `temperature`, `top_p`, `max_output_tokens`, `thinking_budget`. |
 | Budgets | `eval_config.yaml` | `max_turns`, `max_tool_calls`, `max_time_minutes`, per-call `timeout_seconds`. |
-| Sub-agents | `sub_agents/*.yaml` | A helper agent with its own fresh context (for example, "find where X is implemented"), so the main agent's context stays clean. |
-| Skills | `skills/<name>/SKILL.md` | Reusable procedures and scripts that the agent loads only when it needs them. |
-| LoRA adapters | `adapter:` line | Fine-tuned weights on top of Gemma. Needs GPU training; leave it for last, if at all. |
+| Helper agents | `sub_agents/*.yaml`, attached as an `agent_tool` | A helper with its own fresh context (for example, "find where X is implemented") that the main agent calls like a tool, so file dumps stay out of the main context. |
+| Skills | `skills/<name>/SKILL.md`, listed under `skills:` | Reusable procedures and scripts that the agent loads only when it needs them. |
+| LoRA adapters | `adapters/<name>/`, selected with `adapter: <name>` | Fine-tuned weights on top of Gemma. Needs GPU training; leave it for last, if at all. |
 
 Temperature controls randomness. At 0 the model always picks its most likely next token: repeatable, but it can get stuck repeating itself. Values around 0.6 to 1.0 add variety. For tool-heavy agents, lower temperature usually means fewer malformed calls.
 

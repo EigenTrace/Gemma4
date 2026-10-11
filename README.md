@@ -8,31 +8,28 @@ My entry for the Kaggle competition [Google – The Gemma 4 Developer Agent Comp
 
 | Path | What it is | In git? |
 |---|---|---|
-| `submission/` | The agent itself: `agent.yaml`, prompts, sampling config, budgets, sub-agents, skills. This is the only folder that gets zipped and submitted. | yes |
-| `scripts/` | Helpers for the loop: download data, start the agent, validate and zip it, push it to Kaggle, pick a dev set. | yes |
-| `notebooks/` | The code that goes into the two Kaggle notebooks (TEST and SUBMIT). | yes |
-| `docs/` | Notes: [agents 101](docs/agents-101.md), [harness facts](docs/harness-notes.md), [workflow](docs/workflow.md). | yes |
-| `experiments/log.md` | One row per test run or submission: what changed and what it scored. | yes |
-| `data/` | Official competition files, downloaded by `scripts/fetch_data.sh`. | no (competition data can't be redistributed) |
-| `dist/` | Build output: `submission.zip`, `BUILD_INFO.txt`, Kaggle dataset metadata. | no |
-
-## One-time setup (Mac)
-
-1. Install the Kaggle CLI: `uv tool install kaggle`, then check `kaggle --version`.
-2. Create an API token on kaggle.com (Settings → API) and save it where the CLI looks (see [workflow](docs/workflow.md#one-time-setup)).
-3. Download the official files: `scripts/fetch_data.sh`
-4. Start the agent from the official sample: `uv run scripts/init_submission.py`
-5. Pick the dev set: `uv run scripts/pick_dev_set.py`
-6. Build and push the first version: `uv run scripts/pack.py && scripts/push_kaggle.sh "baseline"`
-7. Set up the TEST and SUBMIT notebooks on Kaggle (see [workflow](docs/workflow.md#kaggle-notebooks)).
+| `submission/` | The agent itself: `agent.yaml`, prompts, sampling config, budgets, helper agents, skills. The only folder that gets zipped and submitted. | yes |
+| `scripts/fetch_data.sh` | Download the small competition files into `data/`. | yes |
+| `scripts/init_submission.py` | Create `submission/` from the official sample. | yes |
+| `scripts/pick_dev_set.py` | Choose the fixed dev set of tasks. | yes |
+| `scripts/pack.py` | Validate the agent against the harness rules and build `dist/submission.zip`. | yes |
+| `scripts/push_kaggle.sh` | Upload the build as a new version of the private dataset. | yes |
+| `scripts/kernel.py` | Start the TEST or SUBMIT notebook on Kaggle and download its output. | yes |
+| `notebooks/` | Source of the two Kaggle notebooks. | yes |
+| `docs/` | [Agents 101](docs/agents-101.md), [harness notes](docs/harness-notes.md), [workflow](docs/workflow.md). | yes |
+| `experiments/log.md` | One row per run: what changed and what it scored. | yes |
+| `data/` | Competition files and reference notebooks. | no (competition data can't be redistributed) |
+| `dist/`, `results/` | Build output and downloaded run results. | no |
 
 ## The loop
 
-| Step | Where | Command or action |
-|---|---|---|
-| 1. Change the agent | Mac | Edit files in `submission/` (usually `prompts/system.md`, `eval_config.yaml` or `configs/sampling.yaml`). |
-| 2. Validate and zip | Mac | `uv run scripts/pack.py` |
-| 3. Upload | Mac | `scripts/push_kaggle.sh "what changed"` |
-| 4. Test | Kaggle TEST notebook (L4×4) | Update the dataset input to the latest version, run the dev set, read the failures. |
-| 5. Record | Mac | Add a row to `experiments/log.md`, commit. |
-| 6. Submit (only when the dev score improves) | Kaggle SUBMIT notebook (CPU) | Update the dataset input, Save Version, Submit. One submission per day. |
+```bash
+# edit submission/, then:
+uv run scripts/pack.py                       # validate + zip
+git commit -am "what changed"
+scripts/push_kaggle.sh "what changed"        # new dataset version
+uv run scripts/kernel.py push test           # GPU run on the dev set (add --limit 3 for a smoke test)
+uv run scripts/kernel.py fetch test --wait   # results → results/test-<time>/
+```
+
+Read the failed tasks' logs, add a row to `experiments/log.md`, and submit only when the dev score clearly improves. Details, one-time setup and the submit commands are in [docs/workflow.md](docs/workflow.md).

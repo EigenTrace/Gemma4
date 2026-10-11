@@ -2,88 +2,80 @@
 
 ## Why it is set up this way
 
-The agent is a folder of YAML and Markdown, so it can be written and versioned on the Mac. Running it needs Kaggle's GPUs, and Kaggle notebooks used for this competition run with internet off, so they can't `git clone` the repo. A private Kaggle **dataset** is the supported way to get files into a notebook, and the Kaggle CLI can upload a new version with one command.
-
-| Option | Why not |
-|---|---|
-| Paste code into the notebook by hand | Error-prone, no history, easy to test one thing and submit another. |
-| Clone from GitHub inside the notebook | Needs internet, which L4×4 notebooks and scoring reruns don't have. |
-| Run the model on the Mac | The 31B model needs GPUs; the Mac has none suitable. |
-
-So: git on the Mac is the source of truth, a private dataset carries each build to Kaggle, and two notebooks consume it.
+The agent is a folder of YAML and Markdown, so it is written and versioned on the Mac. Running it needs Kaggle's GPUs, and competition notebooks run with internet off, so they can't `git clone` anything. Two things bridge the gap, both driven by the Kaggle CLI:
 
 | Piece | Where | Role |
 |---|---|---|
 | This repo | Mac | Source of truth. Every change is a commit. |
-| Dataset `while404/gemma4-agent` (private) | Kaggle | Holds `submission.zip`, `BUILD_INFO.txt` and `dev_set.txt` for the latest build. |
-| TEST notebook | Kaggle, GPU L4×4, internet off | A copy of the official Getting Started notebook, pointed at the dataset. Runs the agent on the dev set. |
-| SUBMIT notebook | Kaggle, CPU, internet off | Copies `submission.zip` from the dataset to `/kaggle/working/`. This is what gets submitted. |
+| Dataset `while404/gemma4-agent` (private) | Kaggle | Carries each build: `submission.zip`, `BUILD_INFO.txt`, `dev_set.txt`. Updated by `scripts/push_kaggle.sh`. |
+| Notebook `while404/gemma4-agent-test` (private, GPU) | Kaggle | Generated from `notebooks/test_notebook.py`. Runs the build on the dev set with the official harness. Started by `scripts/kernel.py push test`. |
+| Notebook `while404/gemma4-agent-submit` (private, CPU) | Kaggle | Generated from `notebooks/submit_cell.py`. Copies `submission.zip` to its output; this is the notebook you submit. |
+
+Results come back to the Mac with `scripts/kernel.py fetch test`, so failure analysis happens locally on real transcripts.
+
+| Alternative | Why not |
+|---|---|
+| Copy & Edit notebooks in the Kaggle UI | Code lives outside git, and it's easy to test one thing and submit another. |
+| Clone from GitHub inside the notebook | Needs internet, which competition notebooks don't have. |
+| Run the model on the Mac | The 31B model needs 4 GPUs. |
 
 ## One-time setup
 
-### Kaggle CLI
-
 ```bash
-uv tool install kaggle
-kaggle --version
+uv tool install kaggle                     # Kaggle CLI
+# kaggle.com → Settings → API → Generate New Token, copy it, then:
+mkdir -p ~/.kaggle && pbpaste > ~/.kaggle/access_token && chmod 600 ~/.kaggle/access_token
+kaggle competitions files gemma-4-developer-agent   # check it works
+
+scripts/fetch_data.sh                      # HARNESS_README.md, tasks.jsonl, sample agent → data/
+uv run scripts/init_submission.py          # submission/ from the sample, minus placeholder adapters
+uv run scripts/pick_dev_set.py             # 20 tasks, stratified by repo → data/dev_set.txt
 ```
 
-If `kaggle` isn't found, run `uv tool update-shell` and open a new terminal.
-
-### API token
-
-On kaggle.com, go to your profile picture → Settings → API. Do this yourself; the token is a password.
-
-- **New-style token** ("Generate New Token"): copy it, then in Terminal run
-  `mkdir -p ~/.kaggle && pbpaste > ~/.kaggle/access_token && chmod 600 ~/.kaggle/access_token`
-- **Legacy key** ("Create Legacy API Key"): it downloads `kaggle.json`. Move it with
-  `mkdir -p ~/.kaggle && mv ~/Downloads/kaggle.json ~/.kaggle/ && chmod 600 ~/.kaggle/kaggle.json`
-
-Check it works: `kaggle competitions files gemma-4-developer-agent`
-
-### First build
-
-```bash
-scripts/fetch_data.sh                 # official files into data/
-uv run scripts/init_submission.py     # submission/ from the official sample
-uv run scripts/pick_dev_set.py        # data/dev_set.txt
-uv run scripts/pack.py                # validate + dist/submission.zip
-scripts/push_kaggle.sh "baseline"     # creates the private dataset the first time
-```
-
-## Kaggle notebooks
-
-### TEST notebook (GPU)
-
-1. On the competition's Code tab, open the official "Getting Started" notebook and click **Copy & Edit**.
-2. In the right panel, set Accelerator to **GPU L4 x4** and turn Internet **off**.
-3. **Add Input** → Datasets → Your Work → `gemma4-agent`.
-4. Make the two cell changes in `notebooks/test_cells.md`: point the harness at our agent, and run only the dev set.
-5. **Save Version** → Save & Run All. It runs in the background; open the version's log and output when it finishes.
-
-GPU quota is used at 2× the normal rate on L4×4. A 20-task run at about 5 minutes per task takes about 100 minutes and uses about 3.3 hours of quota. Check what's left under Settings before each run.
-
-### SUBMIT notebook (CPU)
-
-1. Reuse the notebook that built the baseline, or create a new one. Accelerator **None**, Internet **off**.
-2. **Add Input** → `gemma4-agent`.
-3. Replace its code with `notebooks/submit_cell.py`.
-4. **Save Version** → Save & Run All. Check the output contains `submission.zip`.
-5. From the saved version (or the competition's Submit button), submit `submission.zip`.
+The competition data is about 22 GB, almost all repo snapshots; `fetch_data.sh` downloads only the small files.
 
 ## The loop
 
-1. Edit `submission/`. Change one thing at a time so you know what caused a difference.
-2. `uv run scripts/pack.py`. It refuses to build if the agent breaks a rule it can check.
-3. `scripts/push_kaggle.sh "short description"`.
-4. TEST notebook: update the dataset input to the latest version, Save Version, wait.
-5. Read the failing transcripts, then add a row to `experiments/log.md` and commit.
-6. Submit only when the dev score clearly beats the last submitted build. Tag it: `git tag sub-YYYY-MM-DD`.
+| Step | Command | Notes |
+|---|---|---|
+| 1. Change one thing | edit `submission/` | One change per run, so you know what caused a difference. |
+| 2. Validate and zip | `uv run scripts/pack.py` | Refuses to build anything the harness would reject. |
+| 3. Commit | `git commit -am "what changed"` | So `BUILD_INFO.txt` maps to a commit. |
+| 4. Upload | `scripts/push_kaggle.sh "what changed"` | New dataset version. |
+| 5. Test on Kaggle | `uv run scripts/kernel.py push test` | Add `--limit 3` for a quick smoke test. Check progress with `uv run scripts/kernel.py status test`. |
+| 6. Download results | `uv run scripts/kernel.py fetch test --wait` | Saves to `results/test-<time>/`. |
+| 7. Analyse | read `run_summary.json`, then the logs of failed tasks | See below. |
+| 8. Log | add a row to `experiments/log.md`, commit | |
+| 9. Submit (only when the dev score clearly improves) | see below | One per day. |
 
-## Gotchas
+### What a TEST run returns
 
-- **Dataset versions are pinned.** A notebook keeps using the dataset version it was attached to. After every push, open the notebook editor and update the input (three-dot menu next to the dataset in the Input panel). Both notebooks print `BUILD_INFO.txt`; compare it with your local `dist/BUILD_INFO.txt` before trusting a result.
-- **One submission per day, and errors count.** Run the TEST notebook first. Never submit a build that hasn't been packed by `pack.py`.
-- **The 12-hour limit is for the whole run.** `pack.py` warns when the per-task budget times 120 tasks gets close to it.
-- **Dev score is noisy.** With 20 tasks, one task is 5 points. Treat differences of one or two tasks as noise; confirm big changes on a second run or a bigger set.
-- **Keep the repo private** until Dec 2, 2026.
+| File | Contents |
+|---|---|
+| `BUILD_INFO.txt` | Which build ran. Must match your `dist/BUILD_INFO.txt`. |
+| `run_summary.json` | Resolved count, average agent minutes, average wall minutes per task, vLLM startup time. |
+| `run_tasks.jsonl` | One line per task: resolved, tool calls, duration, errors. |
+| `results/logs/<id>.log` | Readable transcript of the agent session. Start here for failures. |
+| `results/traces/trace_<id>.json` | Full trace: thoughts, tool calls, token usage. |
+| `results/patches/<id>.patch` | The diff the agent produced. |
+| `results/test_outputs/<id>.log` | Hidden-test pytest output. |
+
+Sort each failure into one bucket (malformed tool call, never found the right code, wrong fix, out of time, lost track after compaction, broke other tests) and tally them in the log.
+
+### Submitting
+
+```bash
+uv run scripts/kernel.py push submit       # prints the notebook version number, e.g. 3
+uv run scripts/kernel.py fetch submit --wait   # check submission.zip and BUILD_INFO.txt in the output
+kaggle competitions submit gemma-4-developer-agent -k while404/gemma4-agent-submit -v 3 -f submission.zip -m "build abcd1234"
+```
+
+Then tag the commit: `git tag sub-YYYY-MM-DD`.
+
+## Costs and limits
+
+- **GPU quota.** L4 notebooks use quota at 2× the normal rate. A 20-task run is roughly 15 minutes of vLLM startup plus about 5 minutes per task, so about 2 hours of runtime and 4 hours of quota. Check what's left with `kaggle quota` or on your Kaggle settings page.
+- **Queues.** GPU runs can wait in a queue before starting; `kernel.py status` shows it.
+- **Daily submission.** One per day, and errors count. Never submit a build that hasn't passed a TEST run.
+- **Noise.** With 20 tasks, one task is 5 points. Treat differences of one or two tasks as noise; confirm big changes on a second run.
+- **Privacy.** Keep the repo, dataset and notebooks private until Dec 2, 2026.
