@@ -1,0 +1,17 @@
+# Competition data and build output never go into git
+data/
+dist/
+results/
+*.zip
+
+# LoRA adapters are large; keep them out of git and upload them separately
+*.safetensors
+
+# Kaggle credentials
+kaggle.json
+access_token
+
+# Python / macOS clutter
+__pycache__/
+.venv/
+.DS_Store
