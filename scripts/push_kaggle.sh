@@ -30,5 +30,5 @@ else
 fi
 
 echo
-echo "Pushed. In each notebook, update the $SLUG input to the newest version before running,"
-echo "and check that it prints the same build as above."
+echo "Pushed. Next: uv run scripts/kernel.py push test   (each run prints the build it used;"
+echo "check it matches the one above)"
