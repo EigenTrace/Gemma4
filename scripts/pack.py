@@ -274,10 +274,13 @@ def check_budget(gen: dict) -> str:
     line = (f"budget: {t} min/task, {ev.get('max_tool_calls', 100)} tool calls, "
             f"{ev.get('timeout_seconds', 300)} s/command -> worst case about {est / 60:.1f} h "
             f"for {N_TASKS} tasks (limit {LIMIT_MIN // 60} h)")
-    if est > LIMIT_MIN:
-        errors.append(f"{line}. The whole submission would error.")
-    elif est > 0.9 * LIMIT_MIN:
-        warnings.append(f"{line}. Little margin.")
+    # Worst case assumes every task uses its full time. Most finish early (a public notebook
+    # scores with 8 min/task), so going over is a warning: check real averages in TEST runs.
+    if est > 2 * LIMIT_MIN:
+        errors.append(f"{line}. Far over the limit even if many tasks finish early.")
+    elif est > LIMIT_MIN:
+        warnings.append(f"{line}. Fits only if the average task finishes in about "
+                        f"{LIMIT_MIN / N_TASKS - SETUP_MIN:.1f} min; check avg_agent_minutes in TEST runs.")
     think = ((gen or {}).get("thinking_config") or {}).get("thinking_budget")
     if isinstance(think, int) and think > 0:
         line += f"; a full think ({think} tokens) takes about {think / TOKENS_PER_SEC:.0f} s"

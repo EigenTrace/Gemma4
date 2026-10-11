@@ -25,10 +25,14 @@ ROOT = Path(__file__).resolve().parents[1]
 KUSER = os.environ.get("KUSER", "while404")
 DATASET = f"{KUSER}/gemma4-agent"
 COMP = "gemma-4-developer-agent"
-# The harness wheels are built for Python 3.12. Kaggle's newest image has 3.13, so pin the
-# image the official Getting Started notebook uses (from its kernel-metadata.json).
-DOCKER_IMAGE = ("gcr.io/kaggle-private-byod/python@sha256:"
-                "37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461")
+# TEST: the harness wheels are built for Python 3.12, and Kaggle's newest image has 3.13, so pin
+# the image the official Getting Started notebook uses (from its kernel-metadata.json).
+GPU_IMAGE = ("gcr.io/kaggle-private-byod/python@sha256:"
+             "37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461")
+# SUBMIT: the CPU image of a public notebook that scores with the same copy-the-zip approach
+# (verracodeguacas/gemma-4-agent-budget-fit-single-agent, public score 0.18).
+CPU_IMAGE = ("gcr.io/kaggle-images/python@sha256:"
+             "81b1e7c4b4f0f2a7e0a33943c95754b1b7af6b30d65221633a284b6b601cd84a")
 KERNELS = {
     "test": {
         "slug": "gemma4-agent-test",
@@ -37,6 +41,7 @@ KERNELS = {
         "machine_shape": "NvidiaL4",
         "dataset_sources": ["metric/gemma-4-developer-agent-wheelhouse", DATASET],
         "model_sources": ["google/gemma-4/Other/gemma-4-31b-it-qat-w4a16-ct/2"],
+        "docker_image": GPU_IMAGE,
     },
     "submit": {
         "slug": "gemma4-agent-submit",
@@ -44,6 +49,7 @@ KERNELS = {
         "enable_gpu": False,
         "dataset_sources": [DATASET],
         "model_sources": [],
+        "docker_image": CPU_IMAGE,
     },
 }
 
@@ -117,7 +123,7 @@ def push(name: str, limit: int | None, ids: list[str] | None) -> None:
         "competition_sources": [COMP],
         "kernel_sources": [],
         "model_sources": k["model_sources"],
-        "docker_image": DOCKER_IMAGE,
+        "docker_image": k["docker_image"],
     }
     if k.get("machine_shape"):
         meta["machine_shape"] = k["machine_shape"]

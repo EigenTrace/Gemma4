@@ -66,10 +66,15 @@ Sort each failure into one bucket (malformed tool call, never found the right co
 ### Submitting
 
 ```bash
-uv run scripts/kernel.py push submit       # prints the notebook version number, e.g. 3
+uv run scripts/kernel.py push submit           # CPU notebook; prints its version number, e.g. 3
 uv run scripts/kernel.py fetch submit --wait   # check submission.zip and BUILD_INFO.txt in the output
 kaggle competitions submit gemma-4-developer-agent -k while404/gemma4-agent-submit -v 3 -f submission.zip -m "build abcd1234"
+kaggle competitions submissions gemma-4-developer-agent   # status and public score
 ```
+
+After you submit, Kaggle reruns the SUBMIT notebook, unpacks its `submission.zip`, and runs the agent on the hidden tasks on its own 4× L4 machines. In October 2026 that meant a queue of about 33 hours before the run starts, up to 12 hours of running, then the score. Only one submission can be pending at a time.
+
+The SUBMIT notebook has internet off and is pinned to the CPU image of a public notebook that scores with the same approach. Today's four quick `KERNEL_RUN_UNKNOWN_ERROR` failures came from notebooks without those settings (the hand-made notebook had internet on).
 
 Then tag the commit: `git tag sub-YYYY-MM-DD`.
 
@@ -77,6 +82,6 @@ Then tag the commit: `git tag sub-YYYY-MM-DD`.
 
 - **GPU quota.** L4 notebooks use quota at 2× the normal rate. A 20-task run is roughly 15 minutes of vLLM startup plus about 5 minutes per task, so about 2 hours of runtime and 4 hours of quota. Check what's left with `kaggle quota` or on your Kaggle settings page.
 - **Queues.** GPU runs can wait in a queue before starting; `kernel.py status` shows it.
-- **Daily submission.** One per day, and errors count. Never submit a build that hasn't passed a TEST run.
+- **Submissions.** The rules allow one per day, and only one can be pending. Errored submissions did not block further ones on Oct 11. Never submit a build that hasn't passed a TEST run.
 - **Noise.** With 20 tasks, one task is 5 points. Treat differences of one or two tasks as noise; confirm big changes on a second run.
 - **Privacy.** Keep the repo, dataset and notebooks private until Dec 2, 2026.

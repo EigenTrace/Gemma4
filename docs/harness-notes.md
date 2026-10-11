@@ -9,8 +9,8 @@ How submissions are run and scored, condensed from `data/HARNESS_README.md` (the
 | Metric | Resolution rate: resolved tasks ÷ tasks in the split. |
 | Resolved means | Hidden-test pytest exits 0, and the JUnit report shows every required test (`FAIL_TO_PASS`, `PASS_TO_PASS`) passed, none skipped, no failures or errors (§8.2). |
 | Hidden test set | About 120 tasks; the public leaderboard uses 58 of them, the private one the rest. |
-| Time limit | 12 hours for the whole run, sandbox setup included. Going over errors the submission. |
-| Submissions | 1 per day; resets at 00:00 UTC. Errored submissions count. |
+| Time limit | 12 hours to submit patches for all tasks, sandbox setup included, patch validation excluded. Going over errors the submission. Most tasks end before their limit: a public notebook scores with 8 min/task. |
+| Submissions | 1 per day (resets 00:00 UTC); one pending at a time. Scoring queue was about 33 h in October 2026. |
 | Deadlines | Entry and team merge Nov 25, 2026; final submission Dec 2, 2026. |
 
 ## Competition data
