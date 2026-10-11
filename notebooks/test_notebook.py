@@ -107,8 +107,8 @@ if missing:
 import litellm
 import torch
 from adk_submission import VllmConfig, VllmServer, discover_adapters
+from adk_submission.discovery import discover_declared_models
 from swegemma.config import ALLOWED_ADAPTER_EXTENSIONS
-from swegemma.models.discovery import validate_single_declared_model
 
 litellm.drop_params = True
 
@@ -116,7 +116,11 @@ TARGET_MODEL_NAME = 'gemma-4-31b-it-qat-w4a16-ct'
 MODEL_PATH = Path('/kaggle/input/models/google/gemma-4/other/gemma-4-31b-it-qat-w4a16-ct/2')
 INFERENCE_API_KEY = 'EMPTY'
 
-declared_model = validate_single_declared_model(AGENT_DIR)
+# swegemma 0.2.11 (wheelhouse of 2026-10-09) replaced validate_single_declared_model
+declared = discover_declared_models(AGENT_DIR)
+assert len(declared) == 1, f'every agent must declare the same model; found {declared}'
+declared_model = next(iter(declared))
+print('declared model:', declared_model)
 adapters = discover_adapters(str(AGENT_DIR), adapter_extensions=ALLOWED_ADAPTER_EXTENSIONS)
 
 gpu_count = torch.cuda.device_count() if torch.cuda.is_available() else 1
@@ -221,7 +225,12 @@ for idx, task in enumerate(RUN_TASKS, start=1):
     try:
         result = run_sync(evaluator.evaluate_task, task=task, task_index=idx, total_tasks=len(RUN_TASKS))
         row.update({k: getattr(result, k) for k in FIELDS if hasattr(result, k)})
-        row['patch_chars'] = len(getattr(result, 'agent_patch', '') or '')
+        patch = getattr(result, 'agent_patch', '') or ''
+        row['patch_chars'] = len(patch)
+        for sub, text in (('patches', patch), ('test_outputs', getattr(result, 'test_output', '') or '')):
+            (WORKING_DIR / 'results' / sub).mkdir(parents=True, exist_ok=True)
+            ext = 'patch' if sub == 'patches' else 'log'
+            (WORKING_DIR / 'results' / sub / f'{task.instance_id}.{ext}').write_text(text)
     except Exception as e:  # keep going; one broken task shouldn't end the run
         row['exception'] = repr(e)[:2000]
     row['wall_seconds'] = round(time.time() - t0, 1)
