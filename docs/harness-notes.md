@@ -159,6 +159,7 @@ The official Getting Started notebook uses a compaction interval of 15; our TEST
 | Timeout without `submit_patch` | The task ended with an **empty patch**, despite the README's fallback. Submit before the time limit. | requests_6757, rich_3506 |
 | `pip install` | Hangs until `timeout_seconds` (offline sandbox) | requests_6757 |
 | Kaggle notebook sandbox | Lacks some test dependencies (e.g. `inline_snapshot` for FastAPI tutorial tests), so some tasks can't pass in TEST runs whatever the agent does | fastapi_14964 |
+| Thinking stays in the history | A step's thinking is re-sent in every later step: after the 3,971-token think (prompt 5,074), the next prompt was 9,089 = 5,074 + 3,971 + the small tool result. So thinking costs decode time once and context space on every later step, and brings compaction closer. | rich_3506 trace |
 
 ## Gotchas
 
