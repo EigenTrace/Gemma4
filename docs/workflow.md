@@ -39,8 +39,8 @@ The competition data is about 22 GB, almost all repo snapshots; `fetch_data.sh` 
 | Step | Command | Notes |
 |---|---|---|
 | 1. Change one thing | edit `submission/` | One change per run, so you know what caused a difference. |
-| 2. Validate and zip | `uv run scripts/pack.py` | Refuses to build anything the harness would reject. |
-| 3. Commit | `git commit -am "what changed"` | So `BUILD_INFO.txt` maps to a commit. |
+| 2. Commit | `git commit -am "what changed"` | First, so the build records a clean commit (otherwise `BUILD_INFO.txt` says `-dirty`). |
+| 3. Validate and zip | `uv run scripts/pack.py` | Refuses to build anything the harness would reject; writes the commit into `BUILD_INFO.txt`. |
 | 4. Upload | `scripts/push_kaggle.sh "what changed"` | New dataset version. |
 | 5. Test on Kaggle | `uv run scripts/kernel.py push test` | Add `--limit 3` for a quick smoke test. Check progress with `uv run scripts/kernel.py status test`. |
 | 6. Download results | `uv run scripts/kernel.py fetch test --wait` | Saves to `results/test-<time>/`. |
