@@ -7,11 +7,13 @@ One row per TEST run or submission. Dev score is out of the tasks in `data/dev_s
 | 2026-10-11 | (none) | (none) | Official sample minus adapters; budget 4 min / 40 calls / 60 turns / 180 s | not run | | Kaggle Error | System error on Kaggle's side; resubmit. Built in the notebook, before this repo existed. |
 | 2026-10-11 | 55025cdb | 4b5cc17 | Same agent, first TEST run: 3-task smoke test | 0/3 | 4.1 | | All 3 hit the 4-min limit. requests: `pip install` hung 172 s (offline); rich: one 110 s think, then 3 malformed `read_file` calls; fastapi: patch submitted, but hidden tests need `inline_snapshot`, which the Kaggle sandbox lacks. vLLM startup 433 s. |
 | 2026-10-13 | 55025cdb | 4b5cc17 | Same agent, first submission through the SUBMIT notebook (v1) | | | 0.10 | Submission ref 57155333, scored Oct 14. 0.10 = 6 of the 58 public tasks. Leaderboard that day: top 0.24 (14/58), many at 0.22 (13/58). |
+| 2026-10-26 | a83f0aee | 1acdc1d | Prompt: offline rule, combine commands, first edit by call 6, submit when <90 s left | 0/3 | 3.21 | | fastapi: submitted a code fix at 110 s after 13 calls (was 30), still blocked by missing `inline_snapshot`. requests: no `pip` hang, but edited only `tox.ini` (dropped from the patch), submitted 7 times, final patch empty, timed out. rich: crashed at ~215 s with ContextWindowExceededError (`max_output_tokens` 16384), patch is a scratch file only. vLLM startup 351 s. BUILD_INFO says f51ceb3-dirty (packed before commit); same build as 1acdc1d. |
 
 ## Failure buckets
 
 Tally per run, from the transcripts of failed tasks.
 
-| Build | Malformed tool call | Never found the right code | Wrong fix | Out of time | Lost track after compaction | Broke other tests | Can't pass in TEST env |
-|---|---|---|---|---|---|---|---|
-| 55025cdb (3 tasks) | 0 | 0 | 0 | 2 | 0 | 0 | 1 |
+| Build | Malformed tool call | Never found the right code | Wrong fix | Out of time | Lost track after compaction | Broke other tests | Can't pass in TEST env | Crashed |
+|---|---|---|---|---|---|---|---|---|
+| 55025cdb (3 tasks) | 0 | 0 | 0 | 2 | 0 | 0 | 1 | 0 |
+| a83f0aee (3 tasks) | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 1 |
