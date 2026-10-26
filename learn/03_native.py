@@ -16,9 +16,15 @@ from google import genai
 from google.genai import types
 
 ROOT = Path(__file__).resolve().parents[1]
-client = genai.Client(api_key=(ROOT / ".config" / "gemini_api_key").read_text().strip())
+client = genai.Client(
+    api_key=(ROOT / ".config" / "gemini_api_key").read_text().strip(),
+    # Retry server errors (500, 503, 429, ...) up to 5 times, waiting longer each time.
+    # Without this the SDK tries each request once and crashes on the first error.
+    http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=5)),
+)
 MODEL = "gemma-4-31b-it"
-QUESTION = "Which model does submission/agent.yaml use, and what temperature does it sample at?"
+QUESTION = ("What does submission/configs/model.yaml set? "
+            "If a file doesn't exist, say so instead of guessing other paths.")
 
 
 def read_file(filepath: str) -> str:
@@ -33,7 +39,18 @@ def read_file(filepath: str) -> str:
     if not p.is_file():
         return f"error: no such file: {filepath}"
     return p.read_text()[:5000]
+def list_dir(path: str) -> str:
+    """List the files and folders inside a directory of the repository.
 
+    Args:
+        path: Directory relative to the repository root, e.g. "submission" or "." for the root.
+    """
+    p = (ROOT / path).resolve()
+    if (p != ROOT and ROOT not in p.parents) or ".config" in p.parts:
+        return "error: access denied"
+    if not p.is_dir():
+        return f"error: not a directory: {path}"
+    return "\n".join(sorted(c.name + "/" * c.is_dir() for c in p.iterdir() if c.name != ".config"))
 
 TOOLS = {"read_file": read_file}
 
