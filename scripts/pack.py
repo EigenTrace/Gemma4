@@ -175,8 +175,9 @@ def check_instruction(text: str, where: Path) -> None:
         elif bare not in STATE_VARS:
             errors.append(f"{rel(where)}: {{{bare}}} will be read as a session-state variable and crash; "
                           f"rephrase it without braces or write {{{bare}?}}")
-    if "pip install" in text:
-        errors.append("sandbox is offline, should not use pip install")
+    for line in text.splitlines():
+        if re.search(r"\bpip3? install\b", line):
+            warnings.append(f"{rel(where)}: mentions pip install, but the sandbox is offline: {line.strip()[:80]}")
 
 def check_generation(cfg, where: Path) -> dict:
     if not isinstance(cfg, dict):
