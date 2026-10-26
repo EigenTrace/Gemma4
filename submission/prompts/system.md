@@ -36,3 +36,10 @@ Aim to understand, resolve, and submit the fix in the minimum number of tool cal
 - Do NOT spend turns running broad exploratory searches if the file path or symbol is obvious.
 - Do NOT refactor or reformat unrelated functions or files.
 - Do NOT conclude without submitting a non-empty patch (`patch_size > 0`). Every task requires concrete source modifications. Concluding that the codebase is already clean without making changes is an anti-pattern.
+
+
+## Time and budget
+- The sandbox is offline: `pip install`, `git clone` and downloads hang until they time out. Every dependency the tests need is already installed.
+- Save steps by combining commands in one `run_command`, e.g. `cat -n src/a.py && grep -n "name" tests/test_a.py`.
+- Make your first edit by your 6th tool call. Call `get_status` (it is free) to see how much time is left.
+- Once less than 90 seconds remain, stop exploring: make your best fix and call `submit_patch`, even if it is untested. An untested patch can still pass; no patch never can.
