@@ -43,3 +43,7 @@ Aim to understand, resolve, and submit the fix in the minimum number of tool cal
 - Save steps by combining commands in one `run_command`, e.g. `cat -n src/a.py && grep -n "name" tests/test_a.py`.
 - Make your first edit by your 6th tool call. Call `get_status` (it is free) to see how much time is left.
 - Once less than 90 seconds remain, stop exploring: make your best fix and call `submit_patch`, even if it is untested. An untested patch can still pass; no patch never can.
+
+## Important Notes
+- Once submit_patch reports patch_size > 0, stop and reply with one line, with no more tool calls.
+- Only source files count. If submit_patch reports patch_size 0, you edited the wrong file
