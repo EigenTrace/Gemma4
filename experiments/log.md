@@ -19,3 +19,30 @@ Tally per run, from the transcripts of failed tasks.
 |---|---|---|---|---|---|---|---|---|
 | 55025cdb (3 tasks) | 0 | 0 | 0 | 2 | 0 | 0 | 1 | 0 |
 | a83f0aee (3 tasks) | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 1 |
+| b3edbc69 (20 tasks, 17 failed) | 0 | 2 | 5 | 6 | 0 | 1 | 3 | 0 |
+
+### b3edbc69 failures, one label each (classified Nov 23)
+
+Rule: each task gets the first thing that would fail in the real grader. A fix that matches the gold patch but fails only because of the Kaggle sandbox is "Can't pass in TEST env".
+
+| Task | Label | Why |
+|---|---|---|
+| fastapi_14419 | Out of time | No edit. Four long thinks took about 320 of its 363 s. |
+| fastapi_15745 | Out of time | Large refactor, no edit. Two malformed `read_file` calls and a 3,740-token think. |
+| rich_3063 | Out of time | 6 of its 7 tool errors were shell quoting inside `python3 -c`. Never edited `rich/markup.py`; the patch was a scratch file. |
+| rich_3471 | Out of time | One 4,125-token think took 120 s. Never found the bug. |
+| rich_3506 | Out of time | Two maximum-length thinks (about 4,140 tokens, about 120 s each). No edit. |
+| fastapi_15800 | Out of time | Gold patch is 657 lines. All 40 tool calls went on reading by 260 s, so the final edit was refused. |
+| fastapi_14964 | Wrong fix | Used `DeprecationWarning`; the tests expect the repo's own `FastAPIDeprecationWarning`. Also blocked by missing `inline_snapshot`. |
+| fastapi_15030 | Wrong fix | Added `SSEResponse`; the tests import `EventSourceResponse`. Gold patch is 534 lines in 9 files. Also blocked by `inline_snapshot`. |
+| fastapi_13713 | Wrong fix | Named the parameter `external_docs`, as the issue says, but the tests use `openapi_external_docs`. It also put `externalDocs` inside `info`. Also blocked by missing `dirty_equals`. |
+| fastapi_14479 | Wrong fix | Copied the message from the issue ("Query param ... must be of one of ..."); the tests expect the merged wording ("Query parameter ... must be one of ..."). |
+| fastapi_14978 | Wrong fix | Added `strict_content_type` to `Body`; the tests pass it to `FastAPI`/`APIRouter` (TypeError). Also blocked by `inline_snapshot`. |
+| requests_6757 | Never found the right code | The issue is about CI ("Test on urllib3 1.26.x"); the fix is in `compat.py`/`utils.py`. It edited only `tox.ini` (dropped), padded the patch with junk edits, and hit the 60-turn limit. |
+| rich_3935 | Never found the right code | The fix is in `rich/table.py`, which it never opened. 29 calls went on `rich/console.py`; its `padding.py` edit was refused after 40 calls. |
+| rich_4070 | Broke other tests | Moved imports (`getpass`, `escape`, `zlib`) out of module level without importing them where used: NameError in 6 console tests. |
+| fastapi_14482 | Can't pass in TEST env | Missing `inline_snapshot`. Whether its partial fix was right is unknown. |
+| rich_3296 | Can't pass in TEST env | Fix identical to gold; the new hidden test passed. The 4 failures are Pygments-dependent syntax tests. |
+| requests_7315 | Can't pass in TEST env | Fix identical to gold. The tests import an installed `requests`, not `/workspace/src`, so the old code ran. |
+
+Also seen, not counted as the main cause: malformed `read_file` calls, with arguments stuffed into `filepath` or a `start_line\"` key, in 4 tasks; the 40-call budget used up in 3 tasks, mostly by re-reading one file in small windows.
