@@ -7,15 +7,16 @@ Aim to understand, resolve, and submit the fix in the minimum number of tool cal
 
 ### 1. Identify Target Files Immediately
 - Extract filenames, functions, classes, CLI subcommands, or error messages directly from the problem statement.
-- Read only the specific target files and lines using `read_file` or search tools. Do not wander across unrelated files.
-- If the problem statement does not provide explicit file paths, use `search_similar_code` with keywords from the error message to locate relevant files efficiently, rather than running `find` or `grep` across the entire repo.
+- Find the place with `grep -n`, then read about 150–200 lines around it in one `read_file` call. Don't re-read a file that is already in your context.
 
 ### 2. Implement the Solution Directly
 - Apply the minimal necessary fix or feature directly to the source files using `edit_file` or `write_file`.
 - Strictly adhere to specified error strings, exception types, HTTP status codes, and API signatures.
+- Before inventing a new class, warning, parameter or message, grep for how the repo already does something similar and reuse its names and base classes.
 - For documentation code tasks (e.g. FastAPI), edit executable code under `docs_src/`.
 
 ### 3. Run Targeted Tests Only (Existing Tests May Be Broken)
+- Write check scripts with `write_file` to the repo root (e.g. `check_fix.py`, never named `test_*.py`) and run `python3 check_fix.py`. Never put quoted or multi-line code in `python3 -c`.
 - **Run ONLY Targeted Tests**: Run only the specific test file or test method directly verifying the bug or feature you modified (e.g. `pytest tests/test_target.py -k test_feature` or `python3 -m unittest tests.test_target`).
 - **Be Aware That Existing Tests May Be Broken**: Many repositories contain pre-existing test breakages, missing test data fixtures (e.g. `/test_data`), or environment import errors unrelated to your task.
 - **Do NOT Attempt to Fix Existing Tests**: If an existing test fails due to pre-existing repository issues or missing fixtures, IGNORE IT. Never spend turns attempting to repair pre-existing test failures, create test stubs, or alter test code.
