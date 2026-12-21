@@ -1,5 +1,6 @@
 evaluation:
   timeout_seconds: 180   # per tool call
   max_tool_calls: 40     # submit_patch and get_status are free
-  max_time_minutes: 5    # per task; ~120 tasks x (5 + ~1 setup) must fit in 12 h
-  max_turns: 60
+  max_time_minutes: 8    # per task; the top public notebooks (0.22-0.24) use 8 and finish inside 12 h
+                         # because most tasks stop early: keep the TEST average near 5.5 min or below
+  max_turns: 80

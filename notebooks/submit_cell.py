@@ -4,7 +4,8 @@
 import glob, shutil, tempfile, zipfile
 from pathlib import Path
 
-DS = min((Path(p) for p in glob.glob("/kaggle/input/**/gemma4-agent", recursive=True)), key=lambda p: len(p.parts))
+# submit reads the gemma4-agent dataset, submit2 reads gemma4-agent-sub2; each notebook attaches only one
+DS = min((Path(p) for p in glob.glob("/kaggle/input/**/gemma4-agent*", recursive=True) if Path(p).is_dir()), key=lambda p: len(p.parts))
 OUT = Path("/kaggle/working/submission.zip")
 EXTRAS = ("BUILD_INFO.txt", "dev_set.txt", "dataset-metadata.json")
 zips = sorted(DS.rglob("submission.zip"))

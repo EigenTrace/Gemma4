@@ -23,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 KUSER = os.environ.get("KUSER", "while404")
-DATASET = f"{KUSER}/gemma4-agent"
+DATASET = f"{KUSER}/gemma4-agent"            # what SUBMIT packs: changes only when a build is submitted
+DEV_DATASET = f"{KUSER}/gemma4-agent-dev"    # what TEST runs read: SLUG=gemma4-agent-dev scripts/push_kaggle.sh
 COMP = "gemma-4-developer-agent"
 # TEST: the harness wheels are built for Python 3.12, and Kaggle's newest image has 3.13, so pin
 # the image the official Getting Started notebook uses (from its kernel-metadata.json).
@@ -39,7 +40,11 @@ KERNELS = {
         "source": ROOT / "notebooks" / "test_notebook.py",
         "enable_gpu": True,
         "machine_shape": "NvidiaL4",
-        "dataset_sources": ["metric/gemma-4-developer-agent-wheelhouse", DATASET],
+        # The two Local Eval datasets (Apache 2.0) give the notebook a scorer-like sandbox (cell 3b).
+        "build_dataset": DEV_DATASET,
+        "dataset_sources": ["metric/gemma-4-developer-agent-wheelhouse", DEV_DATASET,
+                            "zbigniewkirchner/gemma-4-agent-local-eval-wheels",
+                            "zbigniewkirchner/gemma-4-agent-local-eval-pythons"],
         "model_sources": ["google/gemma-4/Other/gemma-4-31b-it-qat-w4a16-ct/2"],
         "docker_image": GPU_IMAGE,
     },
@@ -47,11 +52,19 @@ KERNELS = {
         "slug": "gemma4-agent-submit",
         "source": ROOT / "notebooks" / "submit_cell.py",
         "enable_gpu": False,
+        "build_dataset": DATASET,
         "dataset_sources": [DATASET],
         "model_sources": [],
         "docker_image": CPU_IMAGE,
     },
 }
+OUTPUT_PATTERN = r"(BUILD_INFO|run_summary|run_tasks|trace_|\.patch$|\.log$|\.yaml$|\.md$)"
+# A second TEST notebook, so two builds can run side by side (each slug keeps only its latest output).
+KERNELS["test2"] = {**KERNELS["test"], "slug": "gemma4-agent-test2"}
+# A second SUBMIT notebook on its own dataset, so preparing the next build never touches the inputs
+# of a submission that is still waiting to be scored. Alternate submit and submit2.
+KERNELS["submit2"] = {**KERNELS["submit"], "slug": "gemma4-agent-submit2",
+                      "build_dataset": f"{KUSER}/gemma4-agent-sub2", "dataset_sources": [f"{KUSER}/gemma4-agent-sub2"]}
 
 
 def kaggle(*args: str, capture: bool = False) -> str:
@@ -87,20 +100,20 @@ def to_notebook(py_text: str) -> dict:
                                                         "name": "python3"}}, "nbformat": 4, "nbformat_minor": 5}
 
 
-def wait_for_dataset(max_wait: int = 600) -> None:
+def wait_for_dataset(dataset: str, max_wait: int = 600) -> None:
     for _ in range(max_wait // 15):
-        status = kaggle("datasets", "status", DATASET, capture=True).strip().lower()
+        status = kaggle("datasets", "status", dataset, capture=True).strip().lower()
         if "ready" in status:
             return
-        print(f"dataset {DATASET}: {status}; waiting...")
+        print(f"dataset {dataset}: {status}; waiting...")
         time.sleep(15)
-    sys.exit(f"dataset {DATASET} not ready after {max_wait} s")
+    sys.exit(f"dataset {dataset} not ready after {max_wait} s")
 
 
 def push(name: str, limit: int | None, ids: list[str] | None) -> None:
     k = KERNELS[name]
     text = k["source"].read_text()
-    if name == "test":
+    if name.startswith("test"):
         for var, val in (("LIMIT", limit), ("TASK_IDS", ids)):
             text, n = re.subn(rf"^{var} = None", f"{var} = {val!r}", text, count=1, flags=re.M)
             if n != 1:
@@ -129,7 +142,7 @@ def push(name: str, limit: int | None, ids: list[str] | None) -> None:
         meta["machine_shape"] = k["machine_shape"]
     (out / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
 
-    wait_for_dataset()
+    wait_for_dataset(k["build_dataset"])
     print(kaggle("kernels", "push", "-p", str(out), capture=True).strip())
     print(f"https://www.kaggle.com/code/{KUSER}/{k['slug']}")
 
@@ -151,7 +164,9 @@ def fetch(name: str, wait: bool) -> None:
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
     dest = ROOT / "results" / f"{name}-{stamp}"
     dest.mkdir(parents=True, exist_ok=True)
-    kaggle("kernels", "output", f"{KUSER}/{KERNELS[name]['slug']}", "-p", str(dest), "-o", "-q")
+    # Only what the analysis needs; the scorer-like sandbox leaves thousands of package files behind.
+    kaggle("kernels", "output", f"{KUSER}/{KERNELS[name]['slug']}", "-p", str(dest), "-o", "-q",
+           "--file-pattern", OUTPUT_PATTERN)
     print(f"Downloaded to {dest.relative_to(ROOT)}/")
     for f in ("BUILD_INFO.txt", "run_summary.json"):
         if (dest / f).exists():

@@ -7,7 +7,8 @@ The agent is a folder of YAML and Markdown, so it is written and versioned on th
 | Piece | Where | Role |
 |---|---|---|
 | This repo | Mac | Source of truth. Every change is a commit. |
-| Dataset `while404/gemma4-agent` (private) | Kaggle | Carries each build: `submission.zip`, `BUILD_INFO.txt`, `dev_set.txt`. Updated by `scripts/push_kaggle.sh`. |
+| Dataset `while404/gemma4-agent` (private) | Kaggle | Carries each build: `submission.zip`, `BUILD_INFO.txt`, `dev_set.txt`. Read by the SUBMIT notebook, so it changes only when a build is submitted. Updated by `scripts/push_kaggle.sh`. |
+| Dataset `while404/gemma4-agent-dev` (private) | Kaggle | The same files for the build under test. Read by the TEST notebook. Updated by `SLUG=gemma4-agent-dev scripts/push_kaggle.sh`. |
 | Notebook `while404/gemma4-agent-test` (private, GPU) | Kaggle | Generated from `notebooks/test_notebook.py`. Runs the build on the dev set with the official harness. Started by `scripts/kernel.py push test`. |
 | Notebook `while404/gemma4-agent-submit` (private, CPU) | Kaggle | Generated from `notebooks/submit_cell.py`. Copies `submission.zip` to its output; this is the notebook you submit. |
 
@@ -41,10 +42,10 @@ The competition data is about 22 GB, almost all repo snapshots; `fetch_data.sh` 
 | 1. Change one thing | edit `submission/` | One change per run, so you know what caused a difference. |
 | 2. Commit | `git commit -am "what changed"` | First, so the build records a clean commit (otherwise `BUILD_INFO.txt` says `-dirty`). |
 | 3. Validate and zip | `uv run scripts/pack.py` | Refuses to build anything the harness would reject; writes the commit into `BUILD_INFO.txt`. |
-| 4. Upload | `scripts/push_kaggle.sh "what changed"` | New dataset version. |
-| 5. Test on Kaggle | `uv run scripts/kernel.py push test` | Add `--limit 3` for a quick smoke test. Check progress with `uv run scripts/kernel.py status test`. |
+| 4. Upload | `SLUG=gemma4-agent-dev scripts/push_kaggle.sh "what changed"` | New version of the dataset that TEST runs read. |
+| 5. Test on Kaggle | `uv run scripts/kernel.py push test` | Add `--limit 3` for a quick smoke test. Check progress with `uv run scripts/kernel.py status test`. Push once: every push starts another run, and an earlier run keeps going (at most 2 GPU runs at a time). |
 | 6. Download results | `uv run scripts/kernel.py fetch test --wait` | Saves to `results/test-<time>/`. |
-| 7. Analyse | read `run_summary.json`, then the logs of failed tasks | See below. |
+| 7. Analyse | `uv run scripts/compare_runs.py results/test-<old> results/test-<new>` | Task by task: resolved per run, gold-matching fixes, sandbox problems, reads, first edit, and a real-grader estimate. Then read the traces of the failed tasks (`scripts/show_trace.py`). |
 | 8. Log | add a row to `experiments/log.md`, commit | |
 | 9. Submit (only when the dev score clearly improves) | see below | One per day. |
 
@@ -66,6 +67,7 @@ Sort each failure into one bucket (malformed tool call, never found the right co
 ### Submitting
 
 ```bash
+scripts/push_kaggle.sh "what changed"          # upload the build to the dataset SUBMIT reads
 uv run scripts/kernel.py push submit           # CPU notebook; prints its version number, e.g. 3
 uv run scripts/kernel.py fetch submit --wait   # check submission.zip and BUILD_INFO.txt in the output
 kaggle competitions submit gemma-4-developer-agent -k while404/gemma4-agent-submit -v 3 -f submission.zip -m "build abcd1234"
