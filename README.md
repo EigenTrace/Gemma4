@@ -60,16 +60,27 @@ It also prints the worst case for the whole run. The current agent sits right at
 
 ## Results
 
-Final standing, solo, 7 submissions ([leaderboard](https://www.kaggle.com/competitions/gemma-4-developer-agent/leaderboard), read on Dec 21, 2026):
+My final standing is rank 2,776 of 7,139 on the private leaderboard with a score of 0.15, and rank 955 on the public one with 0.20 ([leaderboard](https://www.kaggle.com/competitions/gemma-4-developer-agent/leaderboard), read on Dec 21, 2026).
 
-| Leaderboard | Score | Rank | Top score |
-|---|---|---|---|
-| Public (about half of the hidden tasks) | 0.20 | 955 of 7,139 | 0.24 |
-| Private (the other half, decides the final rank) | 0.15 | 2,776 of 7,139 | 0.22 |
+**Both of those scores come from a public agent, not from the one in this repository.** My two final picks were [Budget-Fit Single Agent](https://www.kaggle.com/code/verracodeguacas/gemma-4-agent-budget-fit-single-agent) (version 5) by Wilmer E. Henao, once unchanged and once with three tools removed. The best agent built in this project, v8, scored 0.15 public and 0.17 private. That was my highest private score, but I didn't select it.
 
-The first submission scored 0.10 on the public leaderboard. Each half has only about 60 tasks, so one task moves a score by almost 0.02, and the gap between 0.20 and 0.15 is about three tasks.
+All scored submissions:
 
-The builds with a full record in the experiment log:
+| Date (2026) | Build | Agent | Public | Private |
+|---|---|---|---|---|
+| Oct 13 | `55025cdb` | Official sample agent without its placeholder adapters, 4 min per task | 0.10 | 0.12 |
+| Nov 22 | `6ab77e6c` | Lower output cap, stop-after-submit rules, 5 min per task | 0.15 | 0.13 |
+| Nov 25 | `dbdccd05` | v6: 8 min per task, thinking budget 2,048, more prompt rules | 0.13 | 0.13 |
+| Nov 26 | `17c6b12d` | v8: v6 plus a fallback for malformed edits and an "extend, don't replace" rule | 0.15 | **0.17** |
+| Nov 28 | `eb3d5ebf` | Budget-Fit Single Agent, unchanged (final pick) | 0.15 | 0.15 |
+| Nov 29 | `a34cfc19` | Budget-Fit Single Agent minus three code-graph tools | 0.15 | 0.13 |
+| Dec 1 | `a34cfc19` | The same files, second run (final pick) | 0.20 | 0.13 |
+
+The last two rows are identical files, and they scored 0.15 and 0.20 on the public leaderboard. Each half of the test set has only about 60 tasks, so differences of a few hundredths are mostly noise.
+
+`submission/` currently holds v3, which was tested on the dev set but never submitted. The later builds are not in this repository.
+
+### Dev-set runs
 
 | Build | What changed | Dev set | Public leaderboard |
 |---|---|---|---|
@@ -125,4 +136,4 @@ Python, Google ADK agent configs (YAML), the Kaggle CLI and notebooks, uv, Docke
 
 ## Credits
 
-`submission/` started from the competition's official sample agent, and `notebooks/test_notebook.py` is adapted from the official Getting Started notebook. The competition's task files are not included in this repository.
+`submission/` started from the competition's official sample agent, and `notebooks/test_notebook.py` is adapted from the official Getting Started notebook. The competition's task files are not included in this repository. My two final picks were based on [Budget-Fit Single Agent](https://www.kaggle.com/code/verracodeguacas/gemma-4-agent-budget-fit-single-agent) by Wilmer E. Henao (Apache 2.0); its files are not in this repository.
