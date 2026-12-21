@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["google-genai>=1.0"]
 # ///
-"""Lesson 2, step 2: a tool call done by hand.
+"""Step 2: a tool call done by hand.
 
 No function-calling API here. We describe the tool in plain text, the model
 replies with JSON, and this script (the "harness") parses it, runs the tool,

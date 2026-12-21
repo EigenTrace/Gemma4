@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["google-genai>=1.0"]
 # ///
-"""Lesson 2, step 4: a toy coding agent, in the same shape as the competition harness.
+"""Step 4: a toy coding agent, in the same shape as the competition harness.
 
 Phase 1 (the agent): copy learn/toy_project to a temp folder, start a Docker
 container that sees only that copy (no network, limited memory and CPU), and
@@ -59,7 +59,7 @@ How to work:
 - Check your fix on the example from the issue before you finish.
 - When you are done, call submit. You have at most {MAX_STEPS} steps.
 
-At the constrain of steps, you need to Combine multiple commands into one command.
+Steps are limited, so combine several commands into one run_command call.
 """
 
 

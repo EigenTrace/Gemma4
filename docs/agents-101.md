@@ -1,6 +1,8 @@
 # Agents 101, for this competition
 
-The model is fixed, so this competition is not about training. It is about designing how the model works: what it is told, which tools it gets, how long it may think and how long it may run. That is agent engineering, and it is the same work companies hire for when they build coding assistants, support bots or internal copilots.
+Background notes on how coding agents work, as they apply to this competition.
+
+The model is fixed, so this competition is not about training. It is about designing how the model works: what it is told, which tools it gets, how long it may think and how long it may run. That is agent engineering, the same kind of work that goes into coding assistants, support bots and internal copilots.
 
 ## 1. What an agent is
 
@@ -98,7 +100,7 @@ Agentless (2024) showed that even a fixed pipeline with no free-form loop is com
 4. Fix the biggest bucket with the smallest change, usually in the prompt or the budget.
 5. Rerun the same dev set, compare, and log it in `experiments/log.md`.
 
-Eval, error analysis, targeted fix: this loop is what ML and agent engineering interviews ask about. An honest experiment log gives you a ready-made story for them.
+Eval, error analysis, targeted fix: the loop only works if the experiment log is honest about what each run changed and what it scored.
 
 ## 8. Glossary
 

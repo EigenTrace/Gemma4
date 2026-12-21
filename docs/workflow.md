@@ -74,7 +74,7 @@ kaggle competitions submissions gemma-4-developer-agent   # status and public sc
 
 After you submit, Kaggle reruns the SUBMIT notebook, unpacks its `submission.zip`, and runs the agent on the hidden tasks on its own 4× L4 machines. In October 2026 that meant a queue of about 33 hours before the run starts, up to 12 hours of running, then the score. Only one submission can be pending at a time.
 
-The SUBMIT notebook has internet off and is pinned to the CPU image of a public notebook that scores with the same approach. Today's four quick `KERNEL_RUN_UNKNOWN_ERROR` failures came from notebooks without those settings (the hand-made notebook had internet on).
+The SUBMIT notebook has internet off and is pinned to the CPU image of a public notebook that scores with the same approach. The four quick `KERNEL_RUN_UNKNOWN_ERROR` failures on Oct 11 came from notebooks without those settings (the hand-made notebook had internet on).
 
 Then tag the commit: `git tag sub-YYYY-MM-DD`.
 
@@ -84,4 +84,4 @@ Then tag the commit: `git tag sub-YYYY-MM-DD`.
 - **Queues.** GPU runs can wait in a queue before starting; `kernel.py status` shows it.
 - **Submissions.** The rules allow one per day, and only one can be pending. Errored submissions did not block further ones on Oct 11. Never submit a build that hasn't passed a TEST run.
 - **Noise.** With 20 tasks, one task is 5 points. Treat differences of one or two tasks as noise; confirm big changes on a second run.
-- **Privacy.** Keep the repo, dataset and notebooks private until Dec 2, 2026.
+- **Privacy.** The repo, dataset and notebooks stayed private until the final deadline (Dec 2, 2026), as the competition rules require.

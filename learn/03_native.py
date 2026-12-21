@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["google-genai>=1.0"]
 # ///
-"""Lesson 2, step 3: the same loop with the API's built-in function calling.
+"""Step 3: the same loop with the API's built-in function calling.
 
 The tool is now a plain Python function with type hints and a docstring, which
 is how the competition harness defines its tools. The SDK turns it into a tool
@@ -39,6 +39,10 @@ def read_file(filepath: str) -> str:
     if not p.is_file():
         return f"error: no such file: {filepath}"
     return p.read_text()[:5000]
+
+
+# A second tool. It is not registered in TOOLS or the config below; add it there to let the
+# model list folders.
 def list_dir(path: str) -> str:
     """List the files and folders inside a directory of the repository.
 
@@ -51,6 +55,7 @@ def list_dir(path: str) -> str:
     if not p.is_dir():
         return f"error: not a directory: {path}"
     return "\n".join(sorted(c.name + "/" * c.is_dir() for c in p.iterdir() if c.name != ".config"))
+
 
 TOOLS = {"read_file": read_file}
 

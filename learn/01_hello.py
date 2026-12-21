@@ -2,12 +2,10 @@
 # requires-python = ">=3.10"
 # dependencies = ["google-genai>=1.0"]
 # ///
-"""Lesson 2, step 1: check the API key works and see what one model call returns."""
+"""Step 1: check the API key works and see what one model call returns."""
 from pathlib import Path
 
 from google import genai
-import sys
-
 
 ROOT = Path(__file__).resolve().parents[1]                      # learn/ → repo root
 key = (ROOT / ".config" / "gemini_api_key").read_text().strip()
