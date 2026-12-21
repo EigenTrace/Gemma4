@@ -60,15 +60,26 @@ It also prints the worst case for the whole run. The current agent sits right at
 
 ## Results
 
+Final standing, solo, 7 submissions ([leaderboard](https://www.kaggle.com/competitions/gemma-4-developer-agent/leaderboard), read on Dec 21, 2026):
+
+| Leaderboard | Score | Rank | Top score |
+|---|---|---|---|
+| Public (about half of the hidden tasks) | 0.20 | 955 of 7,139 | 0.24 |
+| Private (the other half, decides the final rank) | 0.15 | 2,776 of 7,139 | 0.22 |
+
+The first submission scored 0.10 on the public leaderboard. Each half has only about 60 tasks, so one task moves a score by almost 0.02, and the gap between 0.20 and 0.15 is about three tasks.
+
+The builds with a full record in the experiment log:
+
 | Build | What changed | Dev set | Public leaderboard |
 |---|---|---|---|
 | `55025cdb` | Official sample agent without its placeholder adapters, 4 min per task | 0 of 3 (smoke test) | 0.10 (6 of 58 tasks) |
 | `b3edbc69` | Output cap 16,384 → 8,192 tokens, stop after a non-empty submit, 6 min per task | 3 of 20 | |
 | `106356f4` | Thinking budget 4,096 → 1,024 tokens, 5 min per task | 3 of 20 | |
 
-Both full dev runs undercount. In each, two failed tasks had a fix that matched the reference patch and failed only because the Kaggle notebook sandbox differs from the real grader, so the true figure is about 5 of 20. For scale, the top of the public leaderboard was 0.24 (14 of 58) on the day the first submission was scored.
+Both full dev runs undercount. In each, two failed tasks had a fix that matched the reference patch and failed only because the Kaggle notebook sandbox differs from the real grader, so the true figure is about 5 of 20.
 
-The full history, including the smoke tests, is in [experiments/log.md](experiments/log.md).
+The run history up to Nov 23, including the smoke tests, is in [experiments/log.md](experiments/log.md).
 
 ## What the transcripts showed
 
@@ -114,4 +125,4 @@ Python, Google ADK agent configs (YAML), the Kaggle CLI and notebooks, uv, Docke
 
 ## Credits
 
-`submission/` started from the competition's official sample agent, and `notebooks/test_notebook.py` is adapted from the official Getting Started notebook. No competition data is included in this repository.
+`submission/` started from the competition's official sample agent, and `notebooks/test_notebook.py` is adapted from the official Getting Started notebook. The competition's task files are not included in this repository.
