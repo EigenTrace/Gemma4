@@ -8,7 +8,7 @@ The model is fixed: Gemma 4 31B with 4-bit weights and a 32,768-token context, r
 
 ## How Claude was used
 
-I built this with Claude, Anthropic's AI model. Up to v3, Claude co-wrote the scripts, the notebooks, the docs and the baseline agent; 20 of the 28 commits carry its co-author line. From Nov 24, 2026, Claude ran the improve, test and submit loop on its own: it wrote v4 to v10, ran the GPU tests and made the submissions. I approved submitting v6, v8 and the unchanged Budget-Fit agent, and left the last two submissions and the final picks to Claude. Claude also wrote this README.
+I built this with Claude, Anthropic's AI model. Up to v3, Claude helped me with the scripts, the notebooks, the docs, the baseline agent, v2, v3 and the labels for the failed tasks. Its co-author line is on 20 of the 28 commits from that time; v2, v3 and the labels are among those without it. From Nov 24, 2026, Claude ran the improve, test and submit loop on its own: it wrote v4 to v10, ran the GPU tests and made the submissions. I approved submitting v6, v8 and the unchanged Budget-Fit agent, and left the last two submissions and the final picks to Claude. Claude also wrote this README.
 
 ## What's in here
 
